@@ -339,10 +339,32 @@ class AMIParser:
                     last_reload = int(t[2])
                     log.debug("last reload seconds: %d", last_reload)
 
+            # "core show uptime" is an Action: Command, which needs write = command.
+            # A monitor-only AMI user lacks it, so fall back to app_rpt's own uptime,
+            # which RptStatus returns to any logged-in user.
+            if sys_uptime < 0:
+                sys_uptime = await self.get_rpt_uptime()
+
             return (sys_uptime, last_reload)
 
         except Exception as e:
             log.error(e)
+
+    async def get_rpt_uptime(self):
+        """ Seconds since app_rpt started, from RptStatus RptStat, or -1 """
+        log.debug("enter get_rpt_uptime()")
+        rptstat_cmd = "ACTION: RptStatus\r\nCOMMAND: RptStat\r\n"
+        response = await self.__ami_conn.asl_cmd_response(rptstat_cmd)
+        uptime = parse_rpt_uptime(response)
+        log.debug("app_rpt uptime seconds: %d", uptime)
+        return uptime
+
+# app_rpt reports RptUptime as HH:MM:SS, with the hours running past 24
+def parse_rpt_uptime(response):
+    m = re.search(r"^RptUptime:\s+(\d+):(\d+):(\d+)\s*$", response, re.MULTILINE)
+    if not m:
+        return -1
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
 
 # To prevent casual interception/hacking, the cmd messages
 # are xor'd with the node admin key. The messages are base64-encoded.
