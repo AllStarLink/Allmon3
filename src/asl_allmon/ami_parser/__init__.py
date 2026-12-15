@@ -252,9 +252,7 @@ class AMIParser:
 
         node_mon_list[curr_node]["CONNS"] = node_conns
 
-        uptimes = await self.get_node_uptime()
-        node_mon_list[curr_node]["UPTIME"] = uptimes[0]
-        node_mon_list[curr_node]["RELOADTIME"] = uptimes[1]
+        node_mon_list[curr_node]["UPTIME"] = await self.get_node_uptime()
 
         log.debug("exiting parse_xstat(%s)", curr_node)
 
@@ -321,38 +319,9 @@ class AMIParser:
         return voter_html
 
     async def get_node_uptime(self):
+        """ Seconds since app_rpt started, or -1 if it isn't reported """
         log.debug("enter get_node_uptime()")
-        sys_uptime = -1
-        last_reload = -1
-
-        try:
-            uptimecmd = "core show uptime seconds"
-            uptime_info = await self.asl_cmd(uptimecmd)
-            ra = re.split(r'[\n\r]+', uptime_info)
-            for l in ra:
-                if re.match(r"^System uptime\:\s+", l):
-                    t = re.split(r"\s+", l)
-                    sys_uptime = int(t[2])
-                    log.debug("system uptime seconds: %d", sys_uptime)
-                if re.match(r"^Last reload\:\s+", l):
-                    t = re.split(r"\s+", l)
-                    last_reload = int(t[2])
-                    log.debug("last reload seconds: %d", last_reload)
-
-            # "core show uptime" is an Action: Command, which needs write = command.
-            # A monitor-only AMI user lacks it, so fall back to app_rpt's own uptime,
-            # which RptStatus returns to any logged-in user.
-            if sys_uptime < 0:
-                sys_uptime = await self.get_rpt_uptime()
-
-            return (sys_uptime, last_reload)
-
-        except Exception as e:
-            log.error(e)
-
-    async def get_rpt_uptime(self):
-        """ Seconds since app_rpt started, from RptStatus RptStat, or -1 """
-        log.debug("enter get_rpt_uptime()")
+        # RptStatus works for any logged-in AMI user; "core show uptime" needs write = command
         rptstat_cmd = "ACTION: RptStatus\r\nCOMMAND: RptStat\r\n"
         response = await self.__ami_conn.asl_cmd_response(rptstat_cmd)
         uptime = parse_rpt_uptime(response)
