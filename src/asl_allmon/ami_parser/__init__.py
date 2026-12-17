@@ -252,9 +252,7 @@ class AMIParser:
 
         node_mon_list[curr_node]["CONNS"] = node_conns
 
-        uptimes = await self.get_node_uptime()
-        node_mon_list[curr_node]["UPTIME"] = uptimes[0]
-        node_mon_list[curr_node]["RELOADTIME"] = uptimes[1]
+        node_mon_list[curr_node]["UPTIME"] = await self.get_node_uptime()
 
         log.debug("exiting parse_xstat(%s)", curr_node)
 
@@ -321,28 +319,21 @@ class AMIParser:
         return voter_html
 
     async def get_node_uptime(self):
+        """ Seconds since app_rpt started, or -1 if it isn't reported """
         log.debug("enter get_node_uptime()")
-        sys_uptime = -1
-        last_reload = -1
+        # RptStatus works for any logged-in AMI user; "core show uptime" needs write = command
+        rptstat_cmd = "ACTION: RptStatus\r\nCOMMAND: RptStat\r\n"
+        response = await self.__ami_conn.asl_cmd_response(rptstat_cmd)
+        uptime = parse_rpt_uptime(response)
+        log.debug("app_rpt uptime seconds: %d", uptime)
+        return uptime
 
-        try:
-            uptimecmd = "core show uptime seconds"
-            uptime_info = await self.asl_cmd(uptimecmd)
-            ra = re.split(r'[\n\r]+', uptime_info)
-            for l in ra:
-                if re.match(r"^System uptime\:\s+", l):
-                    t = re.split(r"\s+", l)
-                    sys_uptime = int(t[2])
-                    log.debug("system uptime seconds: %d", sys_uptime)
-                if re.match(r"^Last reload\:\s+", l):
-                    t = re.split(r"\s+", l)
-                    last_reload = int(t[2])
-                    log.debug("last reload seconds: %d", last_reload)
-
-            return (sys_uptime, last_reload)
-
-        except Exception as e:
-            log.error(e)
+# app_rpt reports RptUptime as HH:MM:SS, with the hours running past 24
+def parse_rpt_uptime(response):
+    m = re.search(r"^RptUptime:\s+(\d+):(\d+):(\d+)\s*$", response, re.MULTILINE)
+    if not m:
+        return -1
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
 
 # To prevent casual interception/hacking, the cmd messages
 # are xor'd with the node admin key. The messages are base64-encoded.
