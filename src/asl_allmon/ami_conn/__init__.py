@@ -8,20 +8,23 @@
 
 import asyncio
 import logging
-import re
-import socket
 import uuid
 
 _BUILD_ID = "@@HEAD-DEVELOP@@"
 log = logging.getLogger(__name__)
 
+_CONNECT_TIMEOUT = 10
+_COMMAND_TIMEOUT = 15
+_CLOSE_TIMEOUT = 1
+_MAX_BANNER_BYTES = 1024
+_MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+_FRAME_END = b"\r\n\r\n"
+_COMMAND_END = b"--END COMMAND--" + _FRAME_END
+
+
 class AMI:
-    """ handling an Asterisk AMI connection """
+    """An Asterisk AMI connection."""
 
-    # Local Variables
-    __rern = re.compile(r'\r\n', re.MULTILINE)
-
-    # Init
     def __init__(self, hostname, port, user, password):
         self.ami_host = hostname
         self.ami_port = port
@@ -30,123 +33,128 @@ class AMI:
         self.socket = None
         self.ami_reader = None
         self.ami_writer = None
+        self._read_buffer = bytearray()
+
+    def _detach(self):
+        writer = self.ami_writer
+        self.ami_reader = None
+        self.ami_writer = None
+        self._read_buffer.clear()
+        return writer
+
+    def _abort(self):
+        writer = self._detach()
+        if writer is not None:
+            writer.transport.abort()
+
+    async def _read_until(self, delimiter, limit):
+        # Retain bytes belonging to the next message and rescan only the
+        # possible delimiter prefix after a read.
+        search_from = 0
+        while True:
+            index = self._read_buffer.find(delimiter, search_from)
+            if index != -1 and index + len(delimiter) <= limit:
+                end = index + len(delimiter)
+                data = self._read_buffer[:end]
+                del self._read_buffer[:end]
+                return data
+            if len(self._read_buffer) >= limit:
+                raise AMIException("message size limit exceeded")
+
+            search_from = max(0, len(self._read_buffer) - len(delimiter) + 1)
+            part = await self.ami_reader.read(min(8192, limit - len(self._read_buffer)))
+            if not part:
+                raise AMIException("connection closed before the end of the message")
+            self._read_buffer.extend(part)
+
+    async def _exchange(self, cmd):
+        self.ami_writer.write(f"{cmd} ActionID: {uuid.uuid4()}\r\n\r\n".encode())
+        await self.ami_writer.drain()
+        response = await self._read_until(_FRAME_END, _MAX_RESPONSE_BYTES)
+
+        # Classic Asterisk includes raw CLI output, which can contain blank
+        # lines, before a dedicated end marker.
+        first_line = response.partition(b"\r\n")[0]
+        if (first_line.lower().split() == [b"response:", b"follows"]
+                and not response.endswith(_COMMAND_END)):
+            response.extend(await self._read_until(
+                _COMMAND_END, _MAX_RESPONSE_BYTES - len(response)
+            ))
+        return response.decode()
 
     async def asl_create_connection(self):
-        log.debug("asl_create_connection()")
+        self._abort()
         try:
-            log.debug("connect() using %s:%s", self.ami_host, self.ami_port)
-            self.ami_reader, self.ami_writer = await asyncio.open_connection(self.ami_host, self.ami_port)
+            async with asyncio.timeout(_CONNECT_TIMEOUT):
+                self.ami_reader, self.ami_writer = await asyncio.open_connection(
+                    self.ami_host, self.ami_port
+                )
+                banner = await self._read_until(b"\n", _MAX_BANNER_BYTES)
+                if not banner.startswith(b"Asterisk Call Manager"):
+                    raise AMIException("invalid Asterisk Call Manager banner")
 
-            # Check this connected to an Asterisk Call Manager (ACM)
-            part = await self.ami_reader.read(1024)
-            part = part.decode()
-            log.debug("AIM version: %s", self.__rern.sub("",part))
-
-            if not re.match("^Asterisk Call Manager", part):
-                log.error("Connection to %s:%d does not appear to be an Asterisk Call Manager", self.ami_host, self.ami_port)
-                self.ami_writer.close()
-                await self.ami_writer.wait_closed()
-                raise AMIException(f"Connection to {self.ami_host}:{self.ami_port} does not appear to be an Asterisk Call Manager")
-
-            # Logon to the ACM
-            logon = "ACTION: LOGIN\r\nUSERNAME: %s\r\nSECRET: %s\r\nEVENTS: 0\r\n" % ( self.ami_user, self.ami_pass )
-
-            logon_response = await self.asl_cmd_response(logon)
-            log.debug(self.__rern.sub(" ",logon_response))
-            lp = re.compile('Response: Success\r\n', re.MULTILINE)
-            logon_success = lp.match(logon_response)
-            if not logon_success:
-                lr = self.__rern.sub("  ", logon_response)
-                log.error("Logon failure msg=(%s)", lr)
-                self.ami_writer.close()
-                await self.ami_writer.wait_closed()
-                raise AMIException(f"Logon failure msg={lr}")
-
-            log.debug("leaving asl_create_connection()")
-
-        except socket.error as error:
-            log.warning("connection failed to %s:%s: %s", self.ami_host, self.ami_port, error)
-            self.ami_reader = None
-            self.ami_writer = None
-            return False
-
-        except TypeError as e:
-            log.warning("failed connection on connect(): %s", e)
-            self.ami_reader = None
-            self.ami_writer = None
-            return False
-
+                logon = (
+                    f"ACTION: LOGIN\r\nUSERNAME: {self.ami_user}\r\n"
+                    f"SECRET: {self.ami_pass}\r\nEVENTS: 0\r\n"
+                )
+                response = await self._exchange(logon)
+                if not response.startswith("Response: Success\r\n"):
+                    raise AMIException("AMI login rejected")
+        except asyncio.CancelledError:
+            self._abort()
+            raise
+        except (AMIException, OSError, TypeError, ValueError) as error:
+            self._abort()
+            if isinstance(error, TimeoutError):
+                reason = "connection timed out"
+            elif isinstance(error, AMIException):
+                reason = str(error)
+            else:
+                reason = f"connection failed ({type(error).__name__})"
+            log.warning("AMI %s:%s: %s", self.ami_host, self.ami_port, reason)
+            raise AMIException(reason) from error
         return True
 
-    # Generic construct for sending ASL Manager commands and reading responses
     async def asl_cmd_response(self, cmd):
-        log.debug("enter asl_cmd_response()")
-
         if self.ami_writer is None or self.ami_reader is None:
             raise AMIException(f"No active connection for {self.ami_host}:{self.ami_port}")
 
         try:
-            aid = uuid.uuid4()
-            cmd += " ActionID: %s\r\n\r\n" % aid
-            if not cmd is None:
-                log.debug("command >> %s", self.__rern.sub(" ", cmd))
-                self.ami_writer.write(cmd.encode())
-                await self.ami_writer.drain()
-
-            cont_recv = True
-            resp = ""
-            while cont_recv:
-                part = await self.ami_reader.read(1024)
-                if part == b'':
-                    log.debug("asl_cmd_response() socket went away on the far side")
-                    raise BrokenPipeError("other side went away")
-                resp += part.decode()
-                if resp[-4:] == "\r\n\r\n":
-                    cont_recv = False
-
-            log.debug("response >> %s", self.__rern.sub("  ", resp))
-            return resp
-
-        except TimeoutError as e:
-            log.warning("asl_cmd_response() TimeoutError")
-            raise AMIException("socket timeout") from e
-        except BrokenPipeError as e:
-            log.warning("asl_cmd_response() BrokenPipeError")
-            raise AMIException("socket broken pipe") from e
-        except socket.timeout as e:
-            log.warning("asl_cmd_response() socket.timeout")
-            raise AMIException("socket timeout") from e
-        except ConnectionResetError as e:
-            log.warning("asl_cmd_response() ConnectionResetError")
-            raise AMIException("socket connection reset") from e
-        except OSError as e:
-            log.warning("asl_cmd_response() OSError: %s", e)
-            raise AMIException(f"socket os error: {e}") from e
-        except Exception as e:
-            log.error("asl_cmd_response() Exception: %s", e.__class__)
-            log.error("asl_cmd_response() Message: %s", e)
-            raise AMIException("unhandled error") from e
-
-        log.debug("exit asl_cmd_response()")
-
-    # (try) to logout of ASL Manager neatly
-    async def __asl_logout(self):
-        try:
-            if self.ami_writer is not None:
-                self.ami_writer.write("ACTION: Logoff\r\n\r\n".encode())
-                await self.ami_writer.drain()
-        except Exception as e:
-            log.warning(e)
+            async with asyncio.timeout(_COMMAND_TIMEOUT):
+                return await self._exchange(cmd)
+        except asyncio.CancelledError:
+            self._abort()
+            raise
+        except (AMIException, OSError, ValueError) as error:
+            self._abort()
+            if isinstance(error, TimeoutError):
+                reason = "command timed out"
+            elif isinstance(error, AMIException):
+                reason = str(error)
+            else:
+                reason = f"command failed ({type(error).__name__})"
+            log.warning("AMI %s:%s: %s", self.ami_host, self.ami_port, reason)
+            raise AMIException(reason) from error
 
     async def close(self):
-        try:
-            await self.__asl_logout()
-            if self.ami_writer is not None:
-                self.ami_writer.close()
-                await self.ami_writer.wait_closed()
+        writer = self._detach()
+        if writer is None:
+            return
 
-        except Exception as e:
-            log.warning(e)
+        try:
+            async with asyncio.timeout(_CLOSE_TIMEOUT):
+                writer.write(b"ACTION: Logoff\r\n\r\n")
+                await writer.drain()
+                writer.close()
+                await writer.wait_closed()
+        except asyncio.CancelledError:
+            writer.transport.abort()
+            raise
+        except OSError as error:
+            writer.transport.abort()
+            log.warning("AMI %s:%s: shutdown failed (%s)",
+                        self.ami_host, self.ami_port, type(error).__name__)
+
 
 class AMIException(Exception):
-    """ Exceptions for the AMI class """
+    """Exceptions for the AMI class."""
