@@ -11,12 +11,9 @@ import base64
 import binascii
 import logging
 import re
-import socket
-import time
-from time import sleep
-from websockets.server import serve
+from websockets.legacy.server import serve
 from websockets import exceptions as ws_exceptions
-from .. import ami_conn, ami_parser, node_configs, node_db, ws_broadcaster
+from .. import ami_conn, ami_parser
 
 __BUILD_ID = "@@HEAD-DEVELOP@@"
 log = logging.getLogger(__name__)
@@ -25,6 +22,10 @@ class NodeCmdWS:
     """ Node command WS client """
 
     __MAX_MSG_LEN = 256
+    RECEIVE_TIMEOUT = 5
+    COMMAND_TIMEOUT = 25
+    SEND_TIMEOUT = 10
+    CLOSE_TIMEOUT = 0.5
 
     def __init__(self, node, node_config, web_config):
         self.node_id = node
@@ -32,60 +33,83 @@ class NodeCmdWS:
         self.web_config = web_config
 
     async def handler(self, websocket):
-        log.debug("entering node_cmd_handler(%s) for %s", self.node_id, websocket.remote_address)
+        try:
+            async with asyncio.timeout(self.RECEIVE_TIMEOUT):
+                message = await websocket.recv()
+        except TimeoutError:
+            log.warning("Timed out waiting for a command for node %s", self.node_id)
+            await self.__send_response(websocket, "ERR: Timed out waiting for a command")
+            return
+        except ws_exceptions.ConnectionClosed:
+            return
 
         try:
-            message = await websocket.recv()
-            cmd = ami_parser.decrypt_msg(message, self.node_config.password)
-            if len(cmd) > self.__MAX_MSG_LEN:
-                log.error("message > len(%d) was ignored from %s", self.__MAX_MSG_LEN, websocket.remote_address)
-                await websocket.send(f"ERR: cmd > {self.__MAX_MSG_LEN} chars not permitted")
-                await websocket.close()
-                return
+            response = await self.__run_command(message)
+        except (AttributeError, binascii.Error, UnicodeError, ValueError):
+            log.warning("Invalid command message for node %s", self.node_id)
+            response = "ERR: Invalid command message"
+        except TimeoutError:
+            log.warning("AMI command timed out for node %s", self.node_id)
+            response = "ERR: Asterisk command timed out"
+        except (ami_conn.AMIException, OSError) as error:
+            log.warning("AMI command failed for node %s at %s:%s",
+                self.node_id, self.node_config.host, self.node_config.port)
+            if isinstance(error.__cause__, TimeoutError):
+                response = "ERR: Asterisk command timed out"
+            else:
+                response = "ERR: Asterisk command service unavailable"
+        except Exception as error:
+            log.warning("Command failed for node %s (%s)", self.node_id, type(error).__name__)
+            response = "ERR: Asterisk command failed"
 
-            if not re.match(r"^(core show|iax2|rpt|voter|database|susb|radio)", cmd):
-                log.error("unsupported command: %s from %s", cmd, websocket.remote_address)
-                await websocket.send("ERR: last command not a supported type")
-                await websocket.close()
-                return
+        await self.__send_response(websocket, response)
 
-            log.debug("cmd_asl create")
+    async def __run_command(self, message):
+        if not isinstance(message, str):
+            return "ERR: Expected a text command"
+        cmd = ami_parser.decrypt_msg(message, self.node_config.password)
+        if len(cmd) > self.__MAX_MSG_LEN:
+            return f"ERR: cmd > {self.__MAX_MSG_LEN} chars not permitted"
+        if not re.match(r"^(core show|iax2|rpt|voter|database|susb|radio)", cmd):
+            return "ERR: last command not a supported type"
+        if "\r" in cmd or "\n" in cmd:
+            return "ERR: Expected a single command"
 
-            a = ami_conn.AMI(self.node_config.host, self.node_config.port,
-                self.node_config.user, self.node_config.password)
-            await a.asl_create_connection()
-            parser = ami_parser.AMIParser(a)
-            response = await parser.asl_cmd(cmd)
-            await a.close()
-            response_b64 = base64.b64encode(response.encode("UTF-8"))
-            await websocket.send(response_b64.decode("UTF-8"))
+        ami = ami_conn.AMI(self.node_config.host, self.node_config.port,
+            self.node_config.user, self.node_config.password)
+        try:
+            async with asyncio.timeout(self.COMMAND_TIMEOUT):
+                if not await ami.asl_create_connection():
+                    raise ami_conn.AMIException("Unable to connect to AMI")
+                parser = ami_parser.AMIParser(ami)
+                response = await parser.asl_cmd(cmd)
+        finally:
+            await ami.close()
 
-        except ami_conn.AMIException:
-            log.error("Could not connect to AMI interface %s:%s",
-                self.node_config.host, self.node_config.port)
-            log.warning("Command was ignored")
+        return base64.b64encode(response.encode("UTF-8")).decode("ASCII")
 
-        except asyncio.IncompleteReadError:
-            log.debug("Other side went away: %x", websocket.remote_address)
-
-        except ws_exceptions.ConnectionClosedError:
-            log.debug("ConnctionClosed with Error from %s", websocket.remote_address)
-
-        except ws_exceptions.ConnectionClosedOK:
-            log.debug("ConnctionClosed from %s", websocket.remote_address)
-
-        except Exception as e:
-            log.error(e)
-            await websocket.send("nonsense in command string")
-            await websocket.close()
-            raise e
+    async def __send_response(self, websocket, response):
+        try:
+            async with asyncio.timeout(self.SEND_TIMEOUT):
+                await websocket.send(response)
+        except TimeoutError:
+            log.warning("Timed out sending command response for node %s", self.node_id)
+            websocket.transport.abort()
+            try:
+                async with asyncio.timeout(self.CLOSE_TIMEOUT):
+                    await websocket.wait_closed()
+            except TimeoutError:
+                log.warning("Command socket close timed out for node %s", self.node_id)
+        except ws_exceptions.ConnectionClosed:
+            log.debug("Command peer disconnected for node %s", self.node_id)
 
     async def main(self):
-        loop = asyncio.get_event_loop()
         async with serve(
             self.handler,
             host = self.web_config.ws_bind_addr,
             port = self.node_config.cmdport,
+            max_size = 4096,
+            close_timeout = self.CLOSE_TIMEOUT,
             ):
             await asyncio.Future()
 

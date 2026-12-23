@@ -44,6 +44,9 @@ async def main():
             cmd = crypt_msg(args.cmd, args.passwd).decode("UTF-8")
             await websocket.send(cmd)
             async for message in websocket:
+                if message.startswith("ERR:"):
+                    print(message)
+                    continue
                 msg_b = message.encode("UTF-8")
                 decm_b = base64.b64decode(msg_b)
                 decm = decm_b.decode("UTF-8")

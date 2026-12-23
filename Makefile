@@ -29,6 +29,10 @@ ROOT_INSTALLABLES = $(patsubst %, $(DESTDIR)$(docdir)/%, $(CONF_FILES))
 default:
 	@echo This does nothing because of dpkg-buildpkg - use 'make install'
 
+.PHONY: test
+test:
+	PYTHONPATH=src python3 -B -m unittest discover -s tests
+
 install: $(ROOT_INSTALLABLES)
 	@echo DESTDIR=$(DESTDIR)
 	$(foreach dir, $(BUILDABLES), $(MAKE) -C $(dir) install;)
