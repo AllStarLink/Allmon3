@@ -7,16 +7,11 @@
 #
 
 import asyncio
-import base64
-import binascii
 import json
 import logging
-import socket
 import time
-from time import sleep
-from websockets.server import serve
-from websockets import exceptions as ws_exceptions
-from .. import ami_conn, ami_parser, node_configs, node_db, ws_broadcaster
+from websockets.legacy.server import serve
+from .. import ami_conn, ami_parser, ws_broadcaster
 
 
 __BUILD_ID = "@@HEAD-DEVELOP@@"
@@ -34,126 +29,112 @@ class NodeStatusWS:
         self.web_config = web_config
         self.bcast_ws = ws_broadcaster.WebsocketBroadcaster()
 
-    def __exit__(self, exc_type, exc_value, traceback):
-        for connection in self.connections:
-            log.info("closing an AMI connection: %s", connection.ami_host)
-            connection.close()
-            self.ami.close()
-
-    # Websocket handler
     async def handler(self, websocket):
-        log.debug("entering node_status_handler for %s", websocket.remote_address)
-        self.connections.add(websocket)
-        try:
-            async for message in self.bcast_ws:
-                await websocket.send(message)
+        await self.bcast_ws.handler(websocket, self.connections, f"status node {self.node_id}")
 
-        except asyncio.IncompleteReadError:
-            log.debug("Other side went away: %s", websocket.remote_address)
-            self.connections.remove(websocket)
-
-        except ws_exceptions.ConnectionClosedError:
-            log.debug("ConnctionClosed with Error from %s", websocket.remote_address)
-            self.connections.remove(websocket)
-
-        except ws_exceptions.ConnectionClosedOK:
-            log.debug("ConnctionClosed from %s", websocket.remote_address)
-            self.connections.remove(websocket)
+    def _publish_ami_error(self):
+        message = dict.fromkeys(self.node_config.node_mon_list, "ERROR")
+        message["ERROR"] = "Allmon3 is trying to re-establish this connection..."
+        self.bcast_ws.publish_error(json.dumps(message))
 
     # Websocket broadcaster
     async def broadcast(self):
         log.debug("enter node_status_broadcast()")
         asl_ok = True
         parser = ami_parser.AMIParser(self.ami)
-        last_socket_send = time.time()
+        last_socket_send = time.monotonic()
 
         while True:
             if asl_ok:
                 try:
                     if len(self.connections) > 0:
                         log.debug("Node %s - status_connections: %s", self.node_id, len(self.connections))
-                        last_socket_send = time.time()
+                        last_socket_send = time.monotonic()
                         for c_node in self.node_config.node_mon_list:
                             log.debug("broadcasting %s", c_node)
                             await parser.parse_xstat(c_node, self.nodedb.node_database, self.node_config.node_mon_list)
                             await parser.parse_saw_stat(c_node, self.node_config.node_mon_list)
                             message = json.dumps(self.node_config.node_mon_list[c_node])
-                            self.bcast_ws.publish(f"{{ \"{c_node}\" : {message} }}")
+                            self.bcast_ws.publish(f"{{ \"{c_node}\" : {message} }}", key=c_node)
                     else:
                         log.debug("Node %s: status_connections: 0", self.node_id)
-                        now = time.time()
+                        now = time.monotonic()
                         if ( now - last_socket_send ) > 60 :
                             log.debug("Node %s: sending keepalive command", self.node_id)
                             await parser.asl_cmd("core show version")
-                            last_socket_send = time.time()
+                            last_socket_send = time.monotonic()
 
                     # Sleep for the polling time
-                    log.debug("status asyncio.sleep(%d)", self.node_config.pollinterval)
+                    log.debug("status asyncio.sleep(%s)", self.node_config.pollinterval)
                     await asyncio.sleep(self.node_config.pollinterval)
 
                 except ami_conn.AMIException as e:
                     log.warning("ami_conn socket problem for node %s: %s", self.node_id, e)
-                    error_msg = { self.node_id : "ERROR", "ERROR" : "Allmon3 is trying to re-establish this connection..." }
-                    self.bcast_ws.publish(json.dumps(error_msg))
+                    self._publish_ami_error()
                     asl_ok = False
-                except Exception as e:
-                    log.error("ERROR: %s", e)
+                except Exception:
+                    log.exception("Node %s: status polling failed", self.node_id)
+                    await asyncio.sleep(self.node_config.pollinterval)
 
             else:
                 await self.ami.close()
-                asl_dead = True
                 retry_counter = 0
-
-                while asl_dead:
-                    log.info("node: %s - sleeping for RETRY_INTERVAL of %s", self.node_id, self.node_config.retryinterval)
-                    await asyncio.sleep(self.node_config.retryinterval)
+                retry_count = self.node_config.retrycount
+                retry_interval = self.node_config.retryinterval
+                while retry_count == -1 or retry_counter < retry_count:
+                    log.info("Node %s: waiting %s seconds before AMI retry",
+                             self.node_id, retry_interval)
+                    await asyncio.sleep(retry_interval)
                     retry_counter += 1
-
-                    if self.node_config.retrycount == -1 or self.node_config.retrycount <= retry_counter:
-                        log.info("node: %s - attempting reconnection retry #%d", self.node_id, retry_counter)
-
-                        try:
-                            c_stat = await self.ami.asl_create_connection()
-                            if c_stat:
-                                log.info("node: %s - connection reestablished after %d retries", self.node_id, retry_counter)
-                                asl_dead = False
-                        except ami_conn.AMIException as e:
-                            log.error(e)
-                    else:
-                        log.error("node: %s - could not reestablish connection after %d retries - exiting",
-                            self.node_id, retry_counter)
-                        raise NodeStatusWSException(f"count not reestablish connection after {retry_counter} retries - exiting")
-
-                # re-enable the innter loop processing
-                asl_ok = True
+                    try:
+                        if await self.ami.asl_create_connection():
+                            log.info("Node %s: AMI reconnected after %d retries",
+                                     self.node_id, retry_counter)
+                            asl_ok = True
+                            break
+                    except ami_conn.AMIException as error:
+                        log.warning("Node %s: AMI retry %d failed: %s",
+                                    self.node_id, retry_counter, error)
+                else:
+                    raise NodeStatusWSException(
+                        f"Node {self.node_id}: could not reestablish AMI after {retry_counter} retries"
+                    )
 
     # Primary broadcaster
     async def main(self):
         log.debug("enter node_status_main(%s)", self.node_config.node)
 
-        have_conn = False
-        while not have_conn:
-            try:
-                self.ami = ami_conn.AMI(self.node_config.host, self.node_config.port,
-                    self.node_config.user, self.node_config.password)
-                await self.ami.asl_create_connection()
-                have_conn = True
-            except ami_conn.AMIException:
-                log.error("No connection for %s:%s on %s due to unreachable AMI - waiting %d seconds",
-                    self.node_config.host, self.node_config.port, self.node_config.monport,
-                    self.node_config.retryinterval)
-                await asyncio.sleep(self.node_config.retryinterval)
-
-        loop = asyncio.get_event_loop()
-        self.bcast_ws.set_waiter(asyncio.Future(loop=loop))
-        async with serve(
-            self.handler,
-            host = self.web_config.ws_bind_addr,
-            port = self.node_config.monport,
+        port = self.node_config.monport
+        self.ami = ami_conn.AMI(self.node_config.host, self.node_config.port,
+                                self.node_config.user, self.node_config.password)
+        try:
+            async with serve(
+                self.handler,
+                host=self.web_config.ws_bind_addr,
+                port=port,
+                **ws_broadcaster.SERVER_OPTIONS,
             ):
-            log.info("broadcasting status for %s on port %s",
-                self.node_config.node, self.node_config.monport)
-            await self.broadcast()
+                log.info("broadcasting status for %s on port %s",
+                    self.node_id, port)
+                was_unavailable = False
+                while True:
+                    try:
+                        if await self.ami.asl_create_connection():
+                            break
+                    except ami_conn.AMIException as error:
+                        log.warning("Node %s: AMI login failed: %s", self.node_id, error)
+                    if not was_unavailable:
+                        self._publish_ami_error()
+                        was_unavailable = True
+                    log.warning("Node %s: AMI unavailable at %s:%s, retrying in %s seconds",
+                                self.node_id, self.node_config.host, self.node_config.port,
+                                self.node_config.retryinterval)
+                    await asyncio.sleep(self.node_config.retryinterval)
+
+                await self.broadcast()
+        finally:
+            await self.ami.close()
+
 
 class NodeStatusWSException(Exception):
     """ exception class """

@@ -53,6 +53,27 @@ each websocket is logged when allmon3 starts.
 Sending SIGUSR1 to allmon3 reloads the node, web, menu and
 security configuration.
 
+# CONNECTIONS AND TIMEOUTS
+Status and voter updates are snapshots. For a slow viewer, allmon3
+keeps only the newest pending update for each monitored node and the
+newest pending voter display for each voter stream. A WebSocket write
+that stalls for 10 seconds causes allmon3 to disconnect that viewer.
+Reload the dashboard to reconnect.
+
+AMI connection and login share a 10-second deadline. Each subsequent
+AMI command has a 15-second deadline and a 4 MiB response limit. A
+timeout or oversized response closes the AMI connection. Monitoring
+uses the configured retryinterval and retrycount to reconnect.
+
+The HTTP command endpoint allows 30 seconds for a command transaction.
+HTTP responses have a separate 10-second write deadline.
+If a command times out, check the node state before repeating it.
+Asterisk may already have executed the command.
+
+Logging out ends the server session. Sessions expire after one hour
+without an authentication check or command. An open dashboard normally
+checks authentication every 15 minutes.
+
 # BUGS
 Report bugs to https://github.com/AllStarLink/Allmon3/issues
 

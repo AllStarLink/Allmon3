@@ -11,6 +11,7 @@ from datetime import datetime
 from itertools import cycle
 import logging
 import re
+from ..ami_conn import AMIException
 
 _BUILD_ID = "@@HEAD-DEVELOP@@"
 log = logging.getLogger(__name__)
@@ -49,7 +50,6 @@ class AMIParser:
                 for l in output:
                     if re.match(r"^Output:\s", l):
                         output = re.search(r"^Output:\s(.*)$", l)
-                        log.debug(output.group(1))
                         r += output.group(1) + "\r\n"
                 return r
 
@@ -57,7 +57,6 @@ class AMIParser:
             # and there's no valid command check
             if  re.match(r"^Response\:\s+Follows\s", c_response):
                 cmd_output = re.sub(r"Response:\s+Follows\s+Privilege:\s+Command\s+", "", c_response)
-                log.debug(cmd_output)
                 if not re.match(r"No such command", cmd_output) and not re.match(r"Unknown action name", cmd_output):
                     return f"OK:\r\n{cmd_output}"
 
@@ -67,8 +66,7 @@ class AMIParser:
 
         except Exception as e:
             log.error("asl_cmd() exception %s", e.__class__)
-            log.error("asl_cmd() message %s", e)
-            raise e
+            raise
 
     ##
     ## Status Broadcasting Functions
@@ -129,6 +127,9 @@ class AMIParser:
                         log.debug(f"Echolink ID: {elid}")
                         log.debug("exiting get_echolink_name(%s)", echolink_id)
                         return elid
+        except AMIException:
+            # A failed AMI exchange invalidates the stream for subsequent polls.
+            raise
         except IndexError as e:
             log.debug(f"get_echolink_name exception IndexError: {e}")
             log.debug("Invalid response about echolink - exiting get_echolink_name")
