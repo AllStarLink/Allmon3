@@ -14,6 +14,13 @@ mv users.sample users
 docker run -it -v $PWD:/etc/allmon3 allmon3 allmon3-passwd admin
 ```
 
+The daemon runs as the container's `allmon3` user. Make the mounted
+`allmon3.ini` and `users` readable by that UID or GID. Keep their
+permissions restricted. This image uses Supervisor. Use local accounts
+unless you separately provision the PAM helper and its socket. Plain HTTP
+allows local sign-in under the default policy. Remembered sign-in needs an
+HTTPS proxy that is configured to supply trusted transport metadata.
+
 # Build images
 `docker-compose build`
 

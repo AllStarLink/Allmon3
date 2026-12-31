@@ -1,0 +1,14 @@
+[Unit]
+Description=Allmon3 PAM helper
+
+[Service]
+Type=exec
+User=root
+Group=root
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+ExecStart=/usr/libexec/allmon3/allmon3-pam-helper
+RuntimeMaxSec=120
+TimeoutStopSec=1
+UMask=0077

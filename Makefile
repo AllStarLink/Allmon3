@@ -26,32 +26,39 @@ endif
 ROOT_FILES = LICENSE README.md SECURITY.md
 ROOT_INSTALLABLES = $(patsubst %, $(DESTDIR)$(docdir)/%, $(CONF_FILES))
 
-default:
-	@echo This does nothing because of dpkg-buildpkg - use 'make install'
+.PHONY: default frontend test install clean verset deb docker-deb debprep debclean
+default: frontend
 
-.PHONY: test
+frontend:
+	$(MAKE) -C web all
+
 test:
+	$(MAKE) -C web check
 	PYTHONPATH=src python3 -B -m unittest discover -s tests
 
 install: $(ROOT_INSTALLABLES)
 	@echo DESTDIR=$(DESTDIR)
-	$(foreach dir, $(BUILDABLES), $(MAKE) -C $(dir) install;)
+	set -e; for dir in $(BUILDABLES); do $(MAKE) -C "$$dir" install; done
+
+clean:
+	$(MAKE) -C web clean
 
 $(DESTDIR)$(docdir)/%: %
 	install -D -m 0644  $< $@
 
 verset:
-	perl -pi -e 's/\@\@HEAD-DEVELOP\@\@/$(RELVER)/g' `grep -rl @@HEAD-DEVELOP@@ src/ web/`
-	perl -pi -e 's/\@\@COPYDATE\@\@/2023-$(shell date +%Y)/g' `grep -rl @@COPYDATE@@ src/ web/`
+	perl -pi -e 's/\@\@HEAD-DEVELOP\@\@/$(RELVER)/g' `grep -rl --exclude-dir=app @@HEAD-DEVELOP@@ src/ web/ frontend/`
+	perl -pi -e 's/\@\@COPYDATE\@\@/2023-$(shell date +%Y)/g' `grep -rl --exclude-dir=app @@COPYDATE@@ src/ web/ frontend/`
 
-deb:	debclean debprep verset
+deb:	debprep
+	$(MAKE) verset
 	debchange --distribution stable --package $(PKGNAME) \
 		--newversion $(EPOCHVER)$(RELVER)-$(DEBVER).$(RELPLAT) \
 		"Autobuild of $(EPOCHVER)$(RELVER)-$(DEBVER) for $(RELPLAT)"
 	dpkg-buildpackage -b --no-sign
 	git checkout debian/changelog
 
-docker-deb:	debclean debprep
+docker-deb:	debprep
 	debchange --distribution unstable --package $(PKGNAME) \
 		--newversion $(RELVER)-$(DEBVER).$(RELPLAT) \
 		"Autobuild of $(RELVER)-$(DEBVER) for $(RELPLAT)"
@@ -73,7 +80,7 @@ debprep:	debclean
 		ln -s $(PKGNAME)-$(RELVER).tar.gz $(PKGNAME)_$(RELVER).orig.tar.gz )
 
 
-debclean:
+debclean: clean
 	rm -f ../$(PKGNAME)_$(RELVER)*
 	rm -f ../$(PKGNAME)-$(RELVER)*
 	rm -rf debian/$(PKGNAME)

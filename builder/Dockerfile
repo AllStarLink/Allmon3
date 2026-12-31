@@ -20,7 +20,8 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get update && apt-get -y install \
 
 # Install build dependencies
 RUN DEBIAN_FRONTEND=noninteractive apt-get -y install \
-	pandoc \
+	pandoc nodejs node-typescript \
+	python3 python3-aiohttp python3-argon2 python3-websockets \
 	--no-install-recommends
 
 # Import entrypoint script

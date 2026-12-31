@@ -6,19 +6,18 @@
 #
 
 from aiohttp import web
-from aiohttp_session import get_session, setup
-from aiohttp_session import SimpleCookieStorage
 import asyncio
 import base64
 import inspect
 import binascii
-from itertools import cycle
 import json
 import logging
 import re
 from websockets import exceptions as ws_exceptions
 from websockets.legacy.client import connect
-from .. import node_configs, security, web_configs
+from .. import transport
+from ..auth_http import AuthHTTP, denied, error, invalid, scalar_form
+from ..ami_parser import VOTER_SCHEMA
 
 __BUILD_ID = "@@HEAD-DEVELOP@@"
 log = logging.getLogger(__name__)
@@ -27,7 +26,6 @@ class ServerWS:
     """ Node command WS client """
 
     COMMAND_TIMEOUT = 30
-    LOGIN_TIMEOUT = 30
     HTTP_FLUSH_TIMEOUT = 10
     WS_CLOSE_TIMEOUT = 0.5
     SESSION_CLEANUP_INTERVAL = 60
@@ -38,15 +36,18 @@ class ServerWS:
         self.config_web = configs_web
         self.config_nodes = configs_node
         self.httpserver = web.Application(middlewares=[self.__flush_response])
+        self.httpserver[transport.MONITOR_CONFIG] = configs_web
+        self.httpserver[transport.MONITOR_SOCKETS] = set()
+        self.httpserver.on_shutdown.append(transport.close_monitors)
         self.server_security = server_security
+        self.auth = AuthHTTP(configs_web, server_security)
         self.pending_commands = 0
 
     @web.middleware
     async def __flush_response(self, request, handler):
-        try:
-            response = await handler(request)
-        except web.HTTPException as error:
-            response = error
+        response = await handler(request)
+        if isinstance(response, web.WebSocketResponse):
+            return response
         try:
             async with asyncio.timeout(self.HTTP_FLUSH_TIMEOUT):
                 await response.prepare(request)
@@ -67,74 +68,6 @@ class ServerWS:
             return f"{{ \"SUCCESS\" : {message} }}"
         return f"{{ \"SUCCESS\" : \"{message}\" }}"
 
-    @staticmethod
-    def __get_json_security(message):
-        return f"{{ \"SECURITY\" : \"{message}\" }}"
-
-    ##
-    ## Security Auth Functions
-    ##
-    async def __proc_auth(self, request):
-        try:
-            c = request.url.path.split("/")
-            r_json = None
-            if c[2] == "check":
-                session = await get_session(request)
-                r_json = self.__get_json_security("No Session")
-                if self.server_security.refresh_session(session.get("auth_sess")):
-                    r_json = self.__get_json_success("Logged In")
-                elif "auth_sess" in session:
-                    session.invalidate()
-
-            elif c[2] == "logout":
-                session = await get_session(request)
-                self.server_security.destroy_session(session.get("auth_sess"))
-                session.invalidate()
-                r_json = self.__get_json_security("No Session")
-
-        except (IndexError, KeyError):
-            log.debug("IndexError/KeyError")
-            r_json = None
-
-        if r_json:
-            return web.Response(text=r_json, content_type="text/json")
-
-        return web.Response(status=400)
-
-    async def __proc_login(self, request):
-        try:
-            async with asyncio.timeout(self.LOGIN_TIMEOUT):
-                req = await request.post()
-        except TimeoutError:
-            log.warning("Timed out reading login request")
-            response = web.json_response(
-                {"SECURITY": "Login request timed out"}, content_type="text/json"
-            )
-            response.force_close()
-            return response
-        session = await get_session(request)
-        self.server_security.destroy_session(session.get("auth_sess"))
-
-        if "X-Forwarded-For" in request.headers:
-            client_ip = request.headers.get("X-Forwarded-For")
-        else:
-            client_ip = request.remote
-
-        is_valid = self.server_security.validate(req.get("user"), req.get("pass"))
-        if is_valid:
-            session_id = self.server_security.create_session(client_ip, req.get("user"))
-            session["auth_sess"] = session_id
-            r_txt = self.__get_json_success("OK")
-            log.info("successful login by user %s from %s",
-                req.get("user"), client_ip)
-        else:
-            r_txt = self.__get_json_security("invalid user or pass")
-            session.invalidate()
-            log.info("invalid login %s from %s",
-                req.get("user"), client_ip)
-
-        return web.Response(text=r_txt, content_type="text/json")
-
     ##
     ## Node Functions
     ##
@@ -147,17 +80,20 @@ class ServerWS:
                 r_txt = self.__proc_node_listall()
 
             elif re.match(r"^[0-9]+$", c[2]):
-                node = int(c[2])
-                if int(c[2]) in self.config_nodes.colo_nodes:
-                    node = self.config_nodes.colo_nodes[int(c[2])]
+                member = int(c[2])
+                node = self.config_nodes.colo_nodes.get(member, member)
 
                 if c[3] == "config":
                     log.debug("self.__proc_node_config(%s)", node)
-                    r_txt = self.__proc_node_config(node)
+                    if node not in self.config_nodes.nodes:
+                        return web.Response(status=404)
+                    r_txt = self.__proc_node_config(node, member)
 
                 if c[3] == "voter":
                     log.debug("self.__proc_voter_config(%s, %s)", node, int(c[2]))
                     r_txt = self.__proc_voter_config(node, int(c[2]))
+                    if r_txt is None:
+                        return web.Response(status=404)
 
         except (IndexError, KeyError):
             log.debug("IndexError/KeyError")
@@ -175,27 +111,28 @@ class ServerWS:
             ret.append(int(n))
         return json.dumps(ret)
 
-    def __proc_node_config(self, node):
-        nc = dict()
-        nc.update({ "statport" : self.config_nodes.nodes[node].monport })
-        nc.update({ "cmdport" : self.config_nodes.nodes[node].cmdport })
-        nc.update({ "iframepre" : self.config_nodes.nodes[node].iframepre })
-        nc.update({ "iframepost" : self.config_nodes.nodes[node].iframepost })
-        return json.dumps(nc)
+    def __proc_node_config(self, owner, member):
+        config = self.config_nodes.nodes[owner]
+        return json.dumps({
+            "statport": config.monport,
+            "cmdport": config.cmdport,
+            "plugins": self.config_nodes.plugins[member],
+            "pollSeconds": config.pollinterval,
+        })
 
     def __proc_voter_config(self, conf_node, voter_node):
         try:
-            vc = dict()
-            vc.update({ "voterport" : self.config_nodes.nodes[conf_node].voterports[voter_node] })
-            if voter_node in self.config_web.voter_titles:
-                vc.update({ "votertitle" : self.config_web.voter_titles[voter_node] })
-            else:
-                vc.update({ "votertitle" : f"Voter {voter_node}" })
-            return json.dumps(vc)
-
-        except Exception as e:
-            log.error(e)
+            node_config = self.config_nodes.nodes[conf_node]
+            port = node_config.voterports[voter_node]
+        except KeyError:
             return None
+
+        return json.dumps({
+            "voterport": port,
+            "votertitle": self.config_web.voter_titles.get(voter_node, f"Voter {voter_node}"),
+            "voterSchema": VOTER_SCHEMA,
+            "pollSeconds": node_config.vpollinterval,
+        })
 
     ##
     ## UI Customizations
@@ -253,99 +190,105 @@ class ServerWS:
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.COMMAND_TIMEOUT
         self.pending_commands += 1
+        ctx = None
         node = None
+        category = "unknown"
+        outcome = "denied"
+        dispatched = False
         reading_request = True
         try:
             async with asyncio.timeout_at(deadline):
-                req = await request.post()
+                ctx = self.auth.context(request, mutate=True)
+                if isinstance(ctx, web.Response):
+                    return ctx
+                req = await scalar_form(request)
                 reading_request = False
-                session = await get_session(request)
-                auth = self.server_security.refresh_session(session.get("auth_sess"))
-                if auth is None:
-                    return self.__command_response("ERROR", "user not authorized")
+                if set(req) != {"node", "cmd"} or not re.fullmatch(r"[1-9][0-9]{0,9}", req["node"]):
+                    return invalid()
+                node = int(req["node"])
+                cmd = req["cmd"]
+                if (not cmd.strip() or len(cmd) > self.MAX_COMMAND_LENGTH
+                        or any(ord(character) < 32 or 127 <= ord(character) <= 159 for character in cmd)):
+                    return invalid()
+                family = cmd.partition(" ")[0]
+                if family in ("core", "iax2", "rpt", "voter", "database", "susb", "radio"):
+                    category = family
 
-                try:
-                    node = int(req.get("node"))
-                except (TypeError, ValueError):
-                    return self.__command_response("ERROR", "Invalid node number")
-
-                cmd = req.get("cmd")
-                if not isinstance(cmd, str) or not cmd:
-                    return self.__command_response("ERROR", "Missing command")
-                if len(cmd) > self.MAX_COMMAND_LENGTH:
-                    return self.__command_response(
-                        "ERROR", f"cmd > {self.MAX_COMMAND_LENGTH} chars not permitted"
-                    )
-
-                user = auth.user
-                if (user in self.server_security.restricted_users
-                        and f"{user}{node}" not in self.server_security.restrictdb):
-                    log.info("%s restricted from commands on node %s", user, node)
-                    return self.__command_response("ERROR", "user not authorized")
+                rejection = await self.auth.authorize(ctx)
+                if rejection is not None:
+                    return rejection
+                if not self.server_security.allowed(ctx.session.user, node):
+                    return denied()
 
                 config_node = self.config_nodes.colo_nodes.get(node, node)
                 config = self.config_nodes.nodes.get(config_node)
                 if config is None:
-                    return self.__command_response("ERROR", "Unknown node")
-                if not config.password:
-                    log.warning("Missing command configuration for node %s", node)
-                    return self.__command_response("ERROR", "Node command service unavailable")
-
-                encoded = "".join(chr(ord(x) ^ ord(y)) for x, y in zip(cmd, cycle(config.password)))
-                payload = base64.b64encode(encoded.encode("UTF-8")).decode("ASCII")
+                    return error(404, "not_found", "Unknown node")
+                ctx.session.last_activity = loop.time()
                 websocket = await connect(
-                    f"ws://localhost:{config.cmdport}",
+                    f"ws://127.0.0.1:{config.cmdport}",
+                    extra_headers=transport.command_headers(config),
+                    logger=transport.COMMAND_LOG,
                     close_timeout=self.WS_CLOSE_TIMEOUT,
                     max_size=self.MAX_COMMAND_RESPONSE,
                 )
                 try:
-                    await websocket.send(payload)
+                    # Recheck at dispatch after the connection handshake.
+                    rejection = await self.auth.authorize(ctx)
+                    if rejection is not None:
+                        return rejection
+                    if not self.server_security.allowed(ctx.session.user, node):
+                        return denied()
+                    dispatched = True
+                    await websocket.send(cmd)
                     message = await websocket.recv()
                 finally:
-                    # Keep teardown within the same deadline if the peer stalls.
                     close_budget = min(self.WS_CLOSE_TIMEOUT, deadline - loop.time())
                     await self.__close_command_socket(websocket, close_budget)
 
+                outcome = "command_failed"
                 if not isinstance(message, str) or not message:
-                    log.warning("Invalid command response for node %s", node)
-                    return self.__command_response("ERROR", "Invalid node command response")
+                    return error(502, "command_failed", "Invalid node command response")
                 if message.startswith("ERR:"):
-                    log.warning("Node %s rejected command", node)
-                    return self.__command_response("ERROR", message.removeprefix("ERR:").strip())
+                    reason = message.removeprefix("ERR:").strip()
+                    if reason == "Command outcome unknown":
+                        outcome = "outcome_unknown"
+                        return error(503, outcome, reason)
+                    return error(502, "command_failed", reason)
                 try:
                     decoded = base64.b64decode(message, validate=True)
                 except (binascii.Error, ValueError):
-                    log.warning("Invalid command response for node %s", node)
-                    return self.__command_response("ERROR", "Invalid node command response")
+                    return error(502, "command_failed", "Invalid node command response")
                 if decoded.startswith(b"ERR:"):
-                    log.warning("Asterisk rejected command for node %s", node)
-                    error = decoded[4:].decode("UTF-8", errors="replace").strip()
-                    return self.__command_response("ERROR", error)
-                return self.__command_response("SUCCESS", message)
+                    return error(502, "command_failed", decoded[4:].decode("UTF-8", errors="replace").strip())
+                outcome = "accepted"
+                return web.json_response({"SUCCESS": message}, headers={"Cache-Control": "no-store"})
 
         except TimeoutError:
-            log.warning("Command request timed out for node %s", node)
-            response = self.__command_response("ERROR", "Command timed out")
+            outcome = "outcome_unknown" if dispatched else "unavailable"
+            response = error(503, outcome, "Command timed out")
             if reading_request:
                 response.force_close()
             return response
-        except web.HTTPException as error:
-            log.warning("Could not read command request: %s", error.status)
-            response = self.__command_response("ERROR", error.reason)
+        except (ValueError, AssertionError, UnicodeError, web.HTTPBadRequest):
+            return invalid()
+        except web.HTTPException:
+            response = invalid()
             response.force_close()
             return response
-        except (OSError, ws_exceptions.WebSocketException) as error:
-            log.warning("Command service failed for node %s: %s", node, type(error).__name__)
-            return self.__command_response("ERROR", "Node command service unavailable")
+        except (OSError, ws_exceptions.WebSocketException):
+            outcome = "outcome_unknown" if dispatched else "unavailable"
+            return error(503, outcome, "Node command service unavailable")
         except Exception:
-            log.exception("Command request failed for node %s", node)
-            return self.__command_response("ERROR", "Command request failed")
+            log.warning("Command request failed for node %s", node)
+            outcome = "outcome_unknown" if dispatched else "unavailable"
+            return error(503, outcome, "Command request failed")
         finally:
             self.pending_commands -= 1
-
-    @staticmethod
-    def __command_response(key, message):
-        return web.json_response({key: message}, content_type="text/json")
+            auth = getattr(ctx, "session", None)
+            if auth:
+                log.info("action=command provider=%s principal=%s node=%s category=%s outcome=%s",
+                         auth.provider, auth.user, node, category, outcome)
 
     @staticmethod
     async def __close_command_socket(websocket, close_budget):
@@ -372,10 +315,12 @@ class ServerWS:
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+            await self.auth.close()
 
     async def __expire_sessions(self):
         while True:
             await asyncio.sleep(self.SESSION_CLEANUP_INTERVAL)
+            await self.auth.expire()
             expired = self.server_security.expire_sessions()
             log.debug(
                 "HTTP command and session stats: pending_commands=%d sessions=%d expired=%d",
@@ -385,21 +330,32 @@ class ServerWS:
     ##
     ## Server Logic
     ##
+    def __mutation_handler(self, action):
+        async def handler(request):
+            return await self.auth.mutate(request, action)
+        return handler
+
     async def start_http(self):
 
-        # Session
-        setup(self.httpserver, SimpleCookieStorage())
         self.httpserver.cleanup_ctx.append(self.__session_cleanup)
 
         # Handlers for different API commands
         api_routes = [
             web.post("/cmd", self.__proc_cmd),
-            web.post("/login", self.__proc_login),
-            web.get(r"/auth/{cmd:.*}", self.__proc_auth),
+            web.get("/auth/check", self.auth.check),
+            web.get(r"/ws/{port:[1-9][0-9]{0,4}}", transport.monitor_gateway),
             web.get(r"/node/{cmd:.*}", self.__proc_node),
             web.get(r"/ui/{cmd:.*}", self.__proc_ui)
             ]
         self.httpserver.add_routes(api_routes)
+        for path, action in (
+            ("/login", self.auth.login),
+            ("/auth/continue", self.auth.continue_login),
+            ("/auth/restore", self.auth.restore),
+            ("/auth/logout", self.auth.logout),
+            ("/auth/revoke-all", self.auth.revoke_all),
+        ):
+            self.httpserver.router.add_post(path, self.__mutation_handler(action))
         # Debian 12's aiohttp predates handler cancellation on disconnect.
         options = {}
         if "handler_cancellation" in inspect.signature(web.Server).parameters:
@@ -408,7 +364,7 @@ class ServerWS:
         await runner.setup()
         try:
             site = web.TCPSite(runner,
-                self.config_web.ws_bind_addr,
+                getattr(self.config_web, "master_bind_addr", "127.0.0.1"),
                 self.config_web.http_port)
             await site.start()
         except BaseException:

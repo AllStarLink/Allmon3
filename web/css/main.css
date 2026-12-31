@@ -1,246 +1,493 @@
-/**
- *
- **
- ** NOTE: Do NOT customize CSS in this file. It will be overwritten by
- ** updates. Put all customization inside of css/custom.css.
- **
- **/
+/* Put installation-specific overrides in css/custom.css. */
 
-:root{
-        /* Background of the top navbar */
-        --am3-navbar-background: rgba(0, 0, 0, 1);
-
-        /* Text/Foreground color of the top navbar */
-        --am3-navbar-color: rgba(255, 255, 255, 1);
-
-        /* Background of the node titlebar */
-        --am3-nodetitle-background: rgba(24, 92, 145, 1);
-
-        /* Text/Forground color of the node titlebar */
-        --am3-nodetitle-color: rgba(255, 255, 255, 1);
-
-        /* Button highlight color of buttons in the node titlebar */
-        --am3-nodetitle-button-hl: rgba(145, 24, 92, 1);
-
-        /* Node connection table header background color */
-        --am3-conntable-header-text: rgba(255, 255, 255, 1);
-
-        /* Node connection table header text color */
-        --am3-conntable-header-bg: rgba(33, 37, 41, 1);
-
-        /* Node connection table border color */
-        --am3-conntable-border-color: rgba(55, 59, 62, 1);
-
-		/* Node connection table keyed colors */
-	    --am3-conntable-conn-keyed-color: rgba(0, 0, 0, 1);
-	    --am3-conntable-conn-keyed-bg-color: rgba(209, 231, 221, 1);
-
-		/* Node connection table stats=Connecting colors */
-		--am3-conntable-conn-noconn-color: rgba(0,0,0,1);
-		--am3-conntable-conn-noconn-bg-color: rgba(255,255,255,1);
-
-		/* Node Tx Local */
-		--am3-node-tx-local-color: rgb(0, 0, 0);
-		--am3-node-tx-local-bg-color: rgb(245, 198, 203);
-
-		/* Node Tx Network */
-		--am3-node-tx-network-color: rgb(0, 0, 0);
-		--am3-node-tx-network-bg-color: rgb(245, 198, 203);
-
-		/* Node Tx Telem */
-		--am3-node-tx-telemetry-color: rgb(0, 0, 0);
-		--am3-node-tx-telemetry-bg-color: rgb(245, 198, 203);
-
-		/* Node Tx Remote */
-		--am3-node-tx-playback-remote-color: rgb(0, 0, 0);
-		--am3-node-tx-playback-remote-bg-color: rgb(245, 198, 203);
-
-		/* Node No Tx */
-		--am3-node-no-tx-color: rgb(0, 0, 0);
-		--am3-node-no-tx-bg-color: rgb(195, 230, 203);
-
+:root {
+    --am3-night: #081721;
+    --am3-canvas: #f3f4ee;
+    --am3-surface: #fff;
+    --am3-ink: #10212b;
+    --am3-muted: #50616a;
+    --am3-border: #cbd2d1;
+    --am3-accent: #087482;
+    --am3-focus: var(--am3-accent);
+    --am3-lime: #b7ef4a;
+    --am3-amber: #f2b544;
+    --am3-coral: #d9594c;
+    --am3-wash: #e8f2f2;
+    --am3-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    --am3-navbar-background: var(--am3-night);
+    --am3-navbar-color: #f3f4ee;
+    --am3-header-height: 52px;
+    --am3-sidebar-width: 208px;
 }
 
-.am3-no-tx{
+[data-bs-theme="dark"] {
+    --am3-canvas: #081721;
+    --am3-surface: #10212b;
+    --am3-ink: #f3f4ee;
+    --am3-muted: #b2c3c7;
+    --am3-border: #3b505a;
+    --am3-accent: #78dfeb;
+    --am3-wash: #193742;
+}
 
+:root,
+[data-bs-theme] {
+    --bs-body-font-family: Barlow, system-ui, sans-serif;
+    --bs-body-bg: var(--am3-canvas);
+    --bs-body-color: var(--am3-ink);
+    --bs-secondary-color: var(--am3-muted);
+    --bs-secondary-bg: var(--am3-wash);
+    --bs-tertiary-bg: var(--am3-surface);
+    --bs-border-color: var(--am3-border);
+    --bs-link-color: var(--am3-accent);
+    --bs-link-color-rgb: 8, 116, 130;
+    --bs-link-hover-color-rgb: var(--bs-link-color-rgb);
+    --bs-link-hover-color: var(--am3-accent);
+}
+
+[data-bs-theme="dark"] {
+    --bs-link-color-rgb: 120, 223, 235;
 }
 
 body {
-  font-size: .875rem;
-  height: 100%;
+    font-size: .9375rem;
 }
 
-/*
- * Node description maximum width
- */
- #asl-statmon-dashboard-area td.desc {
-     min-width: 300px;
- }
-
-/*
- * Sidebar
- */
-
-.sidebar {
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 100;
-  padding: 48px 0 0;
-  box-shadow: inset -1px 0 0 rgba(0, 0, 0, .1);
+:focus-visible {
+    outline: 3px solid var(--am3-focus);
+    outline-offset: 2px;
 }
 
-.sidebar-sticky {
-  height: calc(100vh - 48px);
-  overflow-x: hidden;
-  overflow-y: auto; /* Scrollable contents if viewport is shorter than content. */
-}
-/*
-
-/***  Navbar ***/
-.navbar-dark {
-	background-color: var(--am3-navbar-background);
-}
-.navbar-brand {
-  padding-top: .75rem;
-  padding-bottom: .75rem;
+:is(.btn, .form-control, .form-select):focus-visible {
+    outline: 3px solid var(--am3-focus);
+    outline-offset: 2px;
+    box-shadow: none;
 }
 
-.navbar .navbar-toggler {
-  top: .25rem;
-  right: 1rem;
+.am3-skip:focus {
+    position: fixed;
+    z-index: 1056;
+    top: 4px;
+    left: 4px;
+    padding: 8px 12px;
+    color: var(--am3-ink);
+    background: var(--am3-surface);
 }
 
-.navbar-midbar {
-	color: var(--am3-navbar-color);
-	font-size: 1.2em;
-	font-weight: bold;
+.am3-header {
+    --am3-focus: #78dfeb;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 16px;
+    min-height: var(--am3-header-height);
+    padding: 0 16px 0 0;
+    border-bottom: 1px solid #36545e;
+    background: var(--am3-navbar-background);
+    color: var(--am3-navbar-color);
+}
+
+.am3-logo-plate {
+    position: relative;
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    justify-content: center;
+    min-width: 116px;
+    margin: 0;
+    padding: 4px 28px 4px 12px;
+    isolation: isolate;
+}
+
+.am3-logo-plate::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: #fff;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+    content: "";
+}
+
+.am3-logo-plate:focus-visible {
+    outline-offset: -4px;
+    outline-color: #087482;
 }
 
 .header-banner-img {
-	max-height: 50px;
-	width: auto;
+    width: auto;
+    max-width: 108px;
+    max-height: 40px;
+    object-fit: contain;
 }
 
-/*** Node Connections Display ***/
-.uptime-box, .numconns-box {
-  font-size: 0.8em;
-  font-weight: normal;
+.am3-title {
+    min-width: 0;
+    padding-block: 4px;
 }
 
-.nodeline-header {
-  background-color: var(--am3-nodetitle-background);
-  color: var(--am3-nodetitle-color);
-  font-size: 1.2em;
-  font-weight: bolder;
+.am3-wordmark {
+    display: block;
+    color: var(--am3-lime);
+    font-size: .6875rem;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: .12em;
+    text-transform: uppercase;
 }
 
-.nodeline-tooltip {
-    --bs-tooltip-bg: var(--bs-light-text);
+.navbar-midbar {
+    margin: 0;
+    color: var(--am3-navbar-color);
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
 }
 
-.nodetxline {
-	color: #000;
-	font-weight: bold;
+.navbar-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
 }
 
-.am3-tx-local{
-	color: var(--am3-node-tx-local-color);
-	background-color: var(--am3-node-tx-local-bg-color);
+.am3-header-button,
+#am3-theme {
+    min-height: 32px;
+    border: 1px solid #6d858f;
+    border-radius: 5px;
+    color: var(--am3-navbar-color);
+    background-color: var(--am3-navbar-background);
+    font-size: .875rem;
+    font-weight: 600;
+    white-space: nowrap;
 }
 
-.am3-tx-network{
-	color: var(--am3-node-tx-network-color);
-	background-color: var(--am3-node-tx-network-bg-color);
+.am3-header-button {
+    padding: 4px 10px;
+    --bs-btn-hover-color: var(--am3-navbar-color);
+    --bs-btn-hover-bg: #21404b;
+    --bs-btn-hover-border-color: #83a4ae;
+    --bs-btn-active-color: var(--am3-navbar-color);
+    --bs-btn-active-bg: #21404b;
+    --bs-btn-active-border-color: #83a4ae;
 }
 
-.am3-tx-telemetry{
-	color: var(--am3-node-tx-telemetry-color);
-	background-color: var(--am3-node-tx-telemetry-bg-color);
+#am3-theme {
+    width: auto;
+    padding-left: 8px;
+    color-scheme: dark;
+    --bs-form-select-bg-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23f3f4ee' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3E%3C/svg%3E");
 }
 
-.am3-tx-playback-remote {
-	color: var(--am3-node-tx-playback-remote-color);
-	background-color: var(--am3-node-tx-playback-remote-bg-color);
+.am3-auth-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: 8px;
+    font-size: .875rem;
+    white-space: nowrap;
 }
 
-.am3-no-tx{
-	color: var(--am3-node-no-tx-color);
-	background-color: var(--am3-node-no-tx-bg-color);
+.am3-auth-state::before {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--am3-lime);
+    content: "";
 }
 
-.node-conn-keyed {
-	background-color: var(--am3-conntable-conn-keyed-bg-color) !important;
-	color: var(--am3-conntable-conn-keyed-color) !important;
+.am3-layout {
+    display: grid;
+    grid-template-columns: var(--am3-sidebar-width) minmax(0, 1fr);
+    min-height: calc(100dvh - var(--am3-header-height));
 }
 
-.node-conn-noconn {
-	background-color: var(--am3-conntable-conn-noconn-bg-color) !important;
-	color: var(--am3-conntable-conn-noconn-color) !important;
+.sidebar {
+    --bs-offcanvas-width: min(304px, calc(100vw - 48px));
+    --bs-offcanvas-bg: var(--am3-surface);
+    --bs-offcanvas-color: var(--am3-ink);
+    --bs-offcanvas-border-color: var(--am3-border);
+    --bs-offcanvas-padding-x: 12px;
+    --bs-offcanvas-padding-y: 12px;
 }
 
-.node-bi {
-  vertical-align: -.125em;
-  color: var(--am3-nodetitle-color);
-  text-decoration-color: var(--am3-nodetitle-color);
-  --bs-btn-border-color: var(--am3-nodetitle-color);
-  --bs-btn-hover-bg: var(--am3-nodetitle-button-hl);
-  --bs-btn-hover-color: var(--am3-nodetitle-color);
-  --bs-btn-hover-border-color: var(--am3-nodetitle-color);
+.sidebar .offcanvas-header {
+    border-bottom: 1px solid var(--am3-border);
 }
 
-.table-responsive {
-	font-size: 1em;
+.sidebar .offcanvas-title {
+    font-size: 1.125rem;
+    font-weight: 700;
 }
 
-.table-dark {
-	--bs-table-color: var(--am3-conntable-header-text);
-	--bs-table-bg: var(--am3-conntable-header-bg);
-	--bs-table-border-color: var(--am3-conntable-border-color);
+.sidebar .sidebar-sticky {
+    display: block;
+    padding: 12px;
+    overflow-y: auto;
 }
 
-.node-line-bi {
-	color: var(--bs-gray-300);
-	--bs-btn-border-color: var(--bs-gray-300);
-	--bs-btn-hover-bg: var(--bs-gray-300);
-	--bs-btn-hover-color: var(--am3-nodetitle-button-hl);
-	--bs-btn-hover-border-color: var(--bs-gray-300);
-	--bs-btn-padding-y: 0;
-	--bs-btn-padding-x: 0;
-	--bs-btn-font-size: 0;
+.am3-nav-stack {
+    display: grid;
+    gap: 4px;
 }
 
+.am3-nav-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 5px;
+    color: var(--am3-ink);
+    font-size: .9375rem;
+    font-weight: 600;
+    text-align: left;
+    overflow-wrap: anywhere;
+    --bs-btn-hover-color: var(--am3-accent);
+    --bs-btn-hover-bg: var(--am3-wash);
+    --bs-btn-active-color: var(--am3-accent);
+    --bs-btn-active-bg: var(--am3-wash);
+}
 
+.am3-nav-link[aria-expanded="true"] {
+    color: var(--am3-accent);
+    background: var(--am3-wash);
+}
 
-/*** Modal ***/
+.am3-home {
+    justify-content: flex-start;
+    margin-bottom: 8px;
+    color: var(--am3-accent);
+    background: var(--am3-wash);
+}
+
+.am3-nav-group .dropdown-menu {
+    position: static;
+    margin: 4px 0 4px 8px;
+    padding: 0 0 0 8px;
+    border: 0;
+    border-left: 2px solid var(--am3-border);
+    border-radius: 0;
+    min-width: 0;
+    --bs-dropdown-color: var(--am3-ink);
+    --bs-dropdown-bg: var(--am3-surface);
+    --bs-dropdown-link-color: var(--am3-ink);
+    --bs-dropdown-link-hover-color: var(--am3-accent);
+    --bs-dropdown-link-hover-bg: var(--am3-wash);
+    --bs-dropdown-link-active-color: var(--am3-accent);
+    --bs-dropdown-link-active-bg: var(--am3-wash);
+}
+
+.am3-nav-group .dropdown-item {
+    padding: 5px 8px;
+    border-radius: 5px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.am3-workspace {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px;
+}
+
+.am3-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    margin-top: auto;
+    padding: 12px 0;
+    border-top: 1px solid var(--am3-border);
+    color: var(--am3-muted);
+    font-size: .8125rem;
+}
+
+.am3-footer a {
+    color: var(--am3-accent);
+}
+
+.am3-version {
+    margin-inline-start: auto;
+    font-family: var(--am3-mono);
+    overflow-wrap: anywhere;
+}
+
+.modal-content {
+    --bs-modal-bg: var(--am3-surface);
+    --bs-modal-color: var(--am3-ink);
+    --bs-modal-border-color: var(--am3-border);
+    --bs-modal-header-padding: 12px 16px;
+    --bs-modal-border-radius: 8px;
+    border-top: 3px solid var(--am3-accent);
+}
+
+.modal-title {
+    font-size: 1.125rem;
+    font-weight: 700;
+}
+
+.modal-footer {
+    justify-content: flex-start;
+}
+
+.modal .form-label {
+    margin-bottom: 4px;
+    font-weight: 600;
+}
+
+.modal :is(.form-select, .form-control) {
+    background-color: var(--am3-surface);
+}
+
+.modal .btn-primary {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: #087482;
+    --bs-btn-border-color: #087482;
+    --bs-btn-hover-bg: #075c68;
+    --bs-btn-hover-border-color: #075c68;
+    --bs-btn-active-bg: #075c68;
+    --bs-btn-active-border-color: #075c68;
+}
+
+.modal .btn-secondary {
+    --bs-btn-color: var(--am3-ink);
+    --bs-btn-bg: var(--am3-surface);
+    --bs-btn-border-color: var(--am3-border);
+    --bs-btn-hover-color: var(--am3-ink);
+    --bs-btn-hover-bg: var(--am3-wash);
+    --bs-btn-hover-border-color: var(--am3-muted);
+}
+
 .login-form-success {
-	color: green;
-	font-size: 1.25em;
+    font-weight: 600;
 }
 
 .login-form-failure-header {
-	color: red;
+    color: var(--bs-danger-text-emphasis);
 }
 
+.am3-command-fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
 
-/*** Voter RSSI Display ***/
-/* On mobile, the default two-column layout (label left, bar right) causes
- * label text to be cut off on narrow screens. Stack the label above the bar
- * instead, matching Bootstrap's md breakpoint at 768px. */
-@media (max-width: 767.98px) {
-    #asl-votermon-area .col-4 {
-        width: 100% !important;
-        text-align: left !important;
+#cmf-cmd-node-cmd,
+#cmf-link-node-num,
+#cmd-output pre {
+    font-family: var(--am3-mono);
+}
+
+#cmd-output:not(:empty) {
+    margin-top: 16px;
+}
+
+#cmd-output pre {
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--am3-border);
+    border-radius: 5px;
+    background: var(--am3-canvas);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+@media (min-width: 992px) {
+    .am3-layout {
+        background: linear-gradient(to right, var(--am3-surface) calc(var(--am3-sidebar-width) - 1px),
+            var(--am3-border) calc(var(--am3-sidebar-width) - 1px), var(--am3-border) var(--am3-sidebar-width),
+            var(--am3-canvas) var(--am3-sidebar-width));
     }
-    #asl-votermon-area .col-8 {
-        width: 100% !important;
+
+    .sidebar {
+        position: sticky;
+        top: var(--am3-header-height);
+        align-self: start;
+    }
+
+    .sidebar .sidebar-sticky {
+        max-height: calc(100dvh - var(--am3-header-height));
     }
 }
 
-/* Voter legend color swatches - fixed width so labels line up */
-.voter-legend-label {
-    display: inline-block;
-    width: 6.5em;
-    text-align: center;
+@media (max-width: 991.98px) {
+    .am3-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .am3-nav-link,
+    .am3-nav-group .dropdown-item {
+        min-height: 44px;
+        align-content: center;
+    }
+
+    .am3-header-button,
+    #am3-theme {
+        min-height: 40px;
+    }
+
+    #collapse-navbar-button {
+        min-width: 44px;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .am3-header {
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 0;
+        padding-right: 8px;
+    }
+
+    .am3-logo-plate {
+        min-width: 90px;
+        min-height: 48px;
+        padding: 4px 20px 4px 8px;
+    }
+
+    .header-banner-img {
+        max-width: 96px;
+        max-height: 32px;
+    }
+
+    .am3-title {
+        grid-row: 2;
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        padding: 6px 8px 8px;
+    }
+
+    .navbar-midbar {
+        min-width: 0;
+        font-size: 1rem;
+    }
+
+    .am3-workspace {
+        padding: 12px 8px;
+    }
+
+    .am3-auth-state {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .am3-command-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.am3-voter-note {
+    margin: 12px 0 0;
+    color: var(--am3-muted);
+    font-size: .875rem;
 }

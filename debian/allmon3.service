@@ -2,11 +2,16 @@
 Description=Allmon3 daemon
 After=network.target
 After=asterisk.service
+Wants=allmon3-pam.socket
+After=allmon3-pam.socket
 
 [Service]
 Type=exec
 User=allmon3
 Group=allmon3
+StateDirectory=allmon3
+StateDirectoryMode=0700
+UMask=0077
 Environment="PATH=/usr/bin:/bin:/usr/sbin:/sbin"
 ExecStart=allmon3
 ExecReload=kill -USR1 $MAINPID

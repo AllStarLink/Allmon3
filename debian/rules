@@ -2,3 +2,7 @@
 
 %:
 	dh $@
+
+execute_after_dh_auto_install:
+	install -D -m 0644 debian/allmon3-pam.socket debian/allmon3/usr/lib/systemd/system/allmon3-pam.socket
+	install -D -m 0644 debian/allmon3-pam@.service debian/allmon3/usr/lib/systemd/system/allmon3-pam@.service

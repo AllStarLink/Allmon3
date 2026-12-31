@@ -7,13 +7,31 @@
 #
 
 import asyncio
+from contextlib import asynccontextmanager
+import json
 import logging
 import time
-from websockets.legacy.server import serve
+from websockets.exceptions import NegotiationError
+from websockets.legacy.server import WebSocketServerProtocol, serve
 from .. import ami_conn, ami_parser, ws_broadcaster
 
 __BUILD_ID = "@@HEAD-DEVELOP@@"
 log = logging.getLogger(__name__)
+
+VOTER_SUBPROTOCOL = f"allmon3.voter.v{ami_parser.VOTER_SCHEMA}"
+RECONNECT_NOTICE_INTERVAL = 2
+
+
+class VoterServerProtocol(WebSocketServerProtocol):
+    def process_subprotocol(self, headers, available_subprotocols):
+        protocol = super().process_subprotocol(headers, available_subprotocols)
+        if protocol != VOTER_SUBPROTOCOL:
+            raise NegotiationError(
+                f"Required WebSocket subprotocol {VOTER_SUBPROTOCOL}. "
+                "Reload the voter page or upgrade your Allmon3 voter client."
+            )
+        return protocol
+
 
 class NodeVoterWS:
     """ Node voter WS client """
@@ -29,11 +47,26 @@ class NodeVoterWS:
     async def handler(self, websocket):
         await self.voter_ws.handler(websocket, self.connections, f"voter node {self.node_id}")
 
-    def _publish_ami_error(self):
-        self.voter_ws.publish_error(
-            '<div class="p-3 my-2 text-warning-emphasis bg-warning-subtle '
-            'border border-warning-subtle rounded-3">Allmon3 is trying to reconnect...</div>'
-        )
+    @asynccontextmanager
+    async def _announce_recovery(self):
+        snapshot = ami_parser.voter_snapshot(self.node_id, "reconnecting")
+        message = json.dumps(snapshot)
+        self.voter_ws.publish_error(message)
+
+        async def repeat_notice():
+            # Keep the voter stream current while AMI connects or waits to retry.
+            while True:
+                await asyncio.sleep(RECONNECT_NOTICE_INTERVAL)
+                self.voter_ws.publish_error(message)
+
+        task = asyncio.create_task(repeat_notice())
+        try:
+            yield
+        finally:
+            task.cancel()
+            # Subscribers joining after recovery should start with the next poll.
+            self.voter_ws.error = None
+            await asyncio.gather(task, return_exceptions=True)
 
     # Websocket broadcaster
     async def broadcast(self):
@@ -48,8 +81,12 @@ class NodeVoterWS:
                     if len(self.connections) > 0:
                         log.debug("node %s voter connections: %d", self.node_id, len(self.connections))
                         last_socket_send = time.monotonic()
-                        message = await parser.parse_voter_data(self.node_id)
-                        self.voter_ws.publish(message)
+                        snapshot = await parser.parse_voter_data(self.node_id)
+                        message = json.dumps(snapshot)
+                        if snapshot["state"] == "error":
+                            self.voter_ws.publish_error(message)
+                        else:
+                            self.voter_ws.publish(message)
 
                     else:
                         log.debug("node %s voter connections: %s", self.node_id, len(self.connections))
@@ -65,32 +102,32 @@ class NodeVoterWS:
 
                 except ami_conn.AMIException as e:
                     log.warning("ami_conn socket problem for node %s: %s", self.node_id, e)
-                    self._publish_ami_error()
                     asl_ok = False
 
             else:
-                await self.ami.close()
-                retry_counter = 0
-                retry_count = self.node_config.retrycount
-                retry_interval = self.node_config.retryinterval
-                while retry_count == -1 or retry_counter < retry_count:
-                    log.info("Node %s: waiting %s seconds before AMI retry",
-                             self.node_id, retry_interval)
-                    await asyncio.sleep(retry_interval)
-                    retry_counter += 1
-                    try:
-                        if await self.ami.asl_create_connection():
-                            log.info("Node %s: AMI reconnected after %d retries",
-                                     self.node_id, retry_counter)
-                            asl_ok = True
-                            break
-                    except ami_conn.AMIException as error:
-                        log.warning("Node %s: AMI retry %d failed: %s",
-                                    self.node_id, retry_counter, error)
-                else:
-                    raise NodeVoterWSException(
-                        f"Node {self.node_id}: could not reestablish AMI after {retry_counter} retries"
-                    )
+                async with self._announce_recovery():
+                    await self.ami.close()
+                    retry_counter = 0
+                    retry_count = self.node_config.retrycount
+                    retry_interval = self.node_config.retryinterval
+                    while retry_count == -1 or retry_counter < retry_count:
+                        log.info("Node %s: waiting %s seconds before AMI retry",
+                                 self.node_id, retry_interval)
+                        await asyncio.sleep(retry_interval)
+                        retry_counter += 1
+                        try:
+                            if await self.ami.asl_create_connection():
+                                log.info("Node %s: AMI reconnected after %d retries",
+                                         self.node_id, retry_counter)
+                                asl_ok = True
+                                break
+                        except ami_conn.AMIException as error:
+                            log.warning("Node %s: AMI retry %d failed: %s",
+                                        self.node_id, retry_counter, error)
+                    else:
+                        raise NodeVoterWSException(
+                            f"Node {self.node_id}: could not reestablish AMI after {retry_counter} retries"
+                        )
 
     # Primary broadcaster
     async def main(self):
@@ -102,26 +139,25 @@ class NodeVoterWS:
         try:
             async with serve(
                 self.handler,
-                host=self.web_config.ws_bind_addr,
+                host="127.0.0.1",
                 port=port,
+                create_protocol=VoterServerProtocol,
+                subprotocols=[VOTER_SUBPROTOCOL],
                 **ws_broadcaster.SERVER_OPTIONS,
             ):
                 log.info("broadcasting voter for %s on port %s",
                         self.node_id, port)
-                was_unavailable = False
-                while True:
-                    try:
-                        if await self.ami.asl_create_connection():
-                            break
-                    except ami_conn.AMIException as error:
-                        log.warning("Node %s: AMI login failed: %s", self.node_id, error)
-                    if not was_unavailable:
-                        self._publish_ami_error()
-                        was_unavailable = True
-                    log.warning("Node %s: AMI unavailable at %s:%s, retrying in %s seconds",
-                                self.node_id, self.node_config.host, self.node_config.port,
-                                self.node_config.retryinterval)
-                    await asyncio.sleep(self.node_config.retryinterval)
+                async with self._announce_recovery():
+                    while True:
+                        try:
+                            if await self.ami.asl_create_connection():
+                                break
+                        except ami_conn.AMIException as error:
+                            log.warning("Node %s: AMI login failed: %s", self.node_id, error)
+                        log.warning("Node %s: AMI unavailable at %s:%s, retrying in %s seconds",
+                                    self.node_id, self.node_config.host, self.node_config.port,
+                                    self.node_config.retryinterval)
+                        await asyncio.sleep(self.node_config.retryinterval)
 
                 await self.broadcast()
         finally:

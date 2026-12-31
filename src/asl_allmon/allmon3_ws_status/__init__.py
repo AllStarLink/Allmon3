@@ -110,7 +110,7 @@ class NodeStatusWS:
         try:
             async with serve(
                 self.handler,
-                host=self.web_config.ws_bind_addr,
+                host="127.0.0.1",
                 port=port,
                 **ws_broadcaster.SERVER_OPTIONS,
             ):

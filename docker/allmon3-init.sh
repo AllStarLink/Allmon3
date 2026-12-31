@@ -12,3 +12,4 @@ apt update
 
 # install
 apt install -y allmon3
+install -d -m 0700 -o allmon3 -g allmon3 /var/lib/allmon3

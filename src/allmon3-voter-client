@@ -8,43 +8,42 @@
 
 import argparse
 import asyncio
-import base64
-from itertools import cycle
-import re
 import signal
 import sys
-import websockets
+from websockets.legacy.client import connect
+from websockets.exceptions import InvalidHandshake
+
+VOTER_SUBPROTOCOL = "allmon3.voter.v1"
 
 def sigterm_handler(_signo, _stack_frame):
-    print("exiting on signal %d" % (_signo))
+    print(f"Exiting on signal {_signo}", file=sys.stderr)
     sys.exit(0)
 signal.signal(signal.SIGINT, sigterm_handler)
 signal.signal(signal.SIGHUP, sigterm_handler)
 signal.signal(signal.SIGTERM, sigterm_handler)
 
-def crypt_msg(msg, key):
-    msg_x = ''.join(chr(ord(x) ^ ord(y)) for (x,y) in zip(msg, cycle(key)))
-    msg_x_b = msg_x.encode("UTF-8")
-    return base64.b64encode(msg_x_b)
-
 ap = argparse.ArgumentParser(
-    description="Simple client to see that an allmon3 instance reseponds "
-    "to commands to  the specified WS port")
+    description="Print Allmon3 voter v1 JSON snapshots from the specified WebSocket port")
 ap.add_argument("host", type=str, help="FQDN or IP address of the allmon3 to test")
 ap.add_argument("port", type=int, help="WS port of allmon3 to test")
 args = ap.parse_args()
 
 async def main():
+    host = f"[{args.host}]" if ":" in args.host and not args.host.startswith("[") else args.host
+    url = f"ws://{host}:{args.port}"
     try:
-        url = f"ws://{args.host}:{args.port}"
-        print("Creating websoocket connection to {}".format(url))
-        async with websockets.connect(url, ping_timeout=None) as websocket:
+        async with connect(url, ping_timeout=None, subprotocols=[VOTER_SUBPROTOCOL]) as websocket:
+            if websocket.subprotocol != VOTER_SUBPROTOCOL:
+                raise InvalidHandshake("server did not select the voter subprotocol")
             async for message in websocket:
-                print(message)
-
-    except Exception as e:
-        print("Error: {}".format(e))
-        sys.exit(1)
+                print(message, flush=True)
+    except InvalidHandshake as error:
+        sys.exit(
+            f"Voter WebSocket handshake failed ({error}). "
+            f"Check the voter port and use an Allmon3 server supporting {VOTER_SUBPROTOCOL}."
+        )
+    except Exception as error:
+        sys.exit(f"Voter WebSocket failed ({error}).")
 
 if __name__ == "__main__":
     asyncio.run(main())

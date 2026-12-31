@@ -1,0 +1,9 @@
+Client North Hill
+RSSI: 212
+Client South Valley Mix
+RSSI: 135
+Client East Ridge
+RSSI: 87
+Client Remote Test Inactive
+RSSI: 0
+Voted: North Hill

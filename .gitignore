@@ -4,3 +4,4 @@ debian/allmon3/
 debian/files
 debian/changelog.dch
 __pycache__
+/web/js/app/

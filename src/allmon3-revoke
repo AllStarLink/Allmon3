@@ -1,0 +1,40 @@
+#!/usr/bin/python3
+# Copyright(C) @@COPYDATE@@ AllStarLink
+# Allmon3 and all components are Licensed under the AGPLv3.
+
+import argparse
+import sys
+
+from asl_allmon.remember import RememberStore
+from asl_allmon.security import Security, USER
+
+_BUILD_ID = "@@HEAD-DEVELOP@@"
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Revoke Allmon3 credentials")
+    parser.add_argument("provider", nargs="?", choices=("local", "pam"))
+    parser.add_argument("user", nargs="?", help="canonical account name")
+    parser.add_argument("--all", action="store_true", help="revoke credentials for every account")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {_BUILD_ID}")
+    args = parser.parse_args()
+    if args.all and (args.provider or args.user):
+        parser.error("--all cannot be combined with a provider or username")
+    if not args.all and not (args.provider and USER.fullmatch(args.user or "")):
+        parser.error("specify a provider and username or --all")
+
+    store = RememberStore()
+    try:
+        if args.all:
+            store.revoke_all()
+        else:
+            store.revoke_principal(args.provider, args.user)
+    except Security.STORE_ERRORS:
+        print("allmon3-revoke: credential store unavailable. Run as the Allmon3 service account.",
+              file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

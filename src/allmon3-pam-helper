@@ -1,0 +1,6 @@
+#!/usr/bin/python3
+
+from asl_allmon.pam_helper import main
+
+if __name__ == "__main__":
+    main()
