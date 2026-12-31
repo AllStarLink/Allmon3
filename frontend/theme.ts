@@ -8,8 +8,11 @@
 (() => {
     type Preference = "system" | "light" | "dark";
     const key = "allmon3.theme";
+    const labels = { system: "System", light: "Light", dark: "Dark" };
     const system = window.matchMedia("(prefers-color-scheme: dark)");
-    let control: HTMLSelectElement | null = null;
+    let control: HTMLButtonElement | null = null;
+    let icon: SVGUseElement | null = null;
+    let choices: HTMLButtonElement[] = [];
 
     function normalize(value: string | null): Preference {
         return value === "light" || value === "dark" ? value : "system";
@@ -28,7 +31,13 @@
     function apply(): void {
         document.documentElement.dataset.bsTheme =
             preference === "system" ? (system.matches ? "dark" : "light") : preference;
-        if (control) control.value = preference;
+        control?.setAttribute("aria-label", `Appearance: ${labels[preference]}`);
+        icon?.setAttribute("href", `img/appearance.svg#${preference}`);
+        for (const choice of choices) {
+            const selected = choice.dataset.themeChoice === preference;
+            choice.setAttribute("aria-pressed", String(selected));
+            choice.classList.toggle("active", selected);
+        }
     }
 
     apply();
@@ -44,17 +53,21 @@
         apply();
     });
     document.addEventListener("DOMContentLoaded", () => {
-        control = document.querySelector<HTMLSelectElement>("#am3-theme");
+        control = document.querySelector<HTMLButtonElement>("#am3-theme");
+        icon = control?.querySelector("use") ?? null;
+        choices = Array.from(document.querySelectorAll<HTMLButtonElement>("#am3-theme-options [data-theme-choice]"));
         apply();
-        control?.addEventListener("change", () => {
-            if (!control) return;
-            preference = normalize(control.value);
-            apply();
-            try {
-                window.localStorage.setItem(key, preference);
-            } catch {
-                // Keep applying the preference in this tab when storage is unavailable.
-            }
-        });
+        for (const choice of choices) {
+            choice.addEventListener("click", () => {
+                preference = normalize(choice.dataset.themeChoice ?? null);
+                apply();
+                control?.focus();
+                try {
+                    window.localStorage.setItem(key, preference);
+                } catch {
+                    // Keep applying the preference in this tab when storage is unavailable.
+                }
+            });
+        }
     }, { once: true });
 })();

@@ -42,11 +42,11 @@ The [frontend build](frontend-build.md) now emits eight strict TypeScript module
 | Markup | Nu reported zero errors across both source pages, both packaged pages and 18 captured states. |
 | Package | Built a version-substituted temporary copy with `dpkg-buildpackage -b --no-sign -d`. Node and the extracted Debian compiler were outside dpkg, so the build skipped dependency preflight. Verified installed fingerprints, local fonts and licenses, checksums and CSS symlink. Podman user namespaces were unavailable. A full clean container build remains to be verified. |
 
-The visual redesign and use of the bundled Barlow faces belong to phase 3. No host was modified or tested. The [multinode command policy](../MODERNIZATION-DESIGN.md#multinode-command-permissions) remains unchanged.
+The visual redesign and use of the bundled Inter faces belong to phase 3. No host was modified or tested. The [multinode command policy](../MODERNIZATION-DESIGN.md#multinode-command-permissions) remains unchanged.
 
 ## Phase 3 · Signal Network
 
-The [dashboard](../web/index.html) and [voter](../web/voter.html) share the AllStarLink header, compact navigation, local Barlow fonts and appearance preference. System follows the browser. An explicit Light or Dark choice syncs between tabs on the same origin. When storage is disabled, manual changes work until reload.
+The [dashboard](../web/index.html) and [voter](../web/voter.html) share the AllStarLink header, compact navigation, bundled Inter and appearance preference. System follows the browser. An explicit Light or Dark choice syncs between tabs on the same origin. When storage is disabled, manual changes work until reload.
 
 The dashboard keeps each node's heading above its embedded content. It identifies the network source, local receiver activity and connection health. On narrower screens, open **Link details** in a connection row to read fields omitted from the table. Node health changes are announced once per transition. The voter labels each receiver state and shows numeric RSSI alongside the meter. The existing server protocol, command permissions and account system remain in place.
 

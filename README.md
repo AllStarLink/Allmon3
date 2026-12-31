@@ -303,7 +303,7 @@ override that preference. The choice applies to both pages and other tabs
 on the same origin. It stays independent of login. If the browser blocks
 local storage, the choice lasts until the page reloads.
 
-The Signal Network theme uses local Barlow fonts and Bootstrap assets.
+The Signal Network theme bundles Inter and Bootstrap. Fixed-width text uses the system monospace stack.
 Keep site changes in `/etc/allmon3/custom.css`. When upgrading an edited
 file, keep the declarations you intentionally customized. Remove copied
 defaults for any colors you want to follow the new theme. A shared

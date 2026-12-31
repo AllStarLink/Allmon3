@@ -286,12 +286,12 @@ export function statusPanel(node: number, overrides: Promise<ReadonlyMap<string,
     timeBox.append(time);
     const { bar, group } = toolbar();
     const netmap = toolLink("bubble-chart", `Network Map ${node}`, "View ASL Node Map for this node",
-        `https://stats.allstarlink.org/stats/${node}/networkMap`);
+        `https://www.allstarlink.org/stats/${node}/networkMap`);
     netmap.id = `btn-bubble-${node}`;
     const links = connectionsView(node);
     group.append(
         netmap,
-        toolLink("details", `Node Stats ${node}`, "View ASL Stats for this node", `https://stats.allstarlink.org/stats/${node}/`),
+        toolLink("details", `Node Stats ${node}`, "View ASL Stats for this node", `https://www.allstarlink.org/stats/${node}`),
         toolButton("link-45", `Manage Node ${node} Links`, "Execute linking commands for this node",
             () => openLink(node, "", links.target())),
         toolButton("settings", `Manage Node ${node} Commands`, "Execute system commands for this node",

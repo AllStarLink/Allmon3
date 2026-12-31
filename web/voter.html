@@ -22,9 +22,9 @@
 
     <!-- CSS -->
 	<link href="css/bootstrap.min.css?v=@@HEAD-DEVELOP@@" rel="stylesheet" crossorigin="anonymous">
-    <link href="css/barlow.css?v=@@HEAD-DEVELOP@@" rel="stylesheet">
-    <link href="css/main.css?v=@@HEAD-DEVELOP@@" rel="stylesheet">
-    <link href="css/panels.css?v=@@HEAD-DEVELOP@@" rel="stylesheet">
+    <link href="css/inter.css?v=@@HEAD-DEVELOP@@" rel="stylesheet">
+    <link href="css/main.css?v=@@HEAD-DEVELOP@@&amp;rev=4" rel="stylesheet">
+    <link href="css/panels.css?v=@@HEAD-DEVELOP@@&amp;rev=4" rel="stylesheet">
     <link href="css/custom.css?v=@@HEAD-DEVELOP@@" rel="stylesheet">
 
     <!-- Favicons -->
@@ -49,12 +49,27 @@
         <h1 id="navbar-midbar" class="navbar-midbar">Allmon3</h1>
     </div>
     <div id="navbar-right" class="navbar-right">
-        <label class="visually-hidden" for="am3-theme">Appearance</label>
-        <select id="am3-theme" class="form-select form-select-sm">
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-        </select>
+        <div class="dropdown">
+            <button id="am3-theme" class="btn am3-header-button dropdown-toggle" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false" aria-controls="am3-theme-options"
+                aria-label="Appearance: System" title="Appearance">
+                <svg width="18" height="18" aria-hidden="true"><use href="img/appearance.svg#system"/></svg>
+            </button>
+            <ul id="am3-theme-options" class="dropdown-menu dropdown-menu-end" aria-labelledby="am3-theme">
+                <li><button type="button" class="dropdown-item active" data-theme-choice="system"
+                        aria-label="System" aria-pressed="true" title="System">
+                    <svg width="18" height="18" aria-hidden="true"><use href="img/appearance.svg#system"/></svg>
+                </button></li>
+                <li><button type="button" class="dropdown-item" data-theme-choice="light"
+                        aria-label="Light" aria-pressed="false" title="Light">
+                    <svg width="18" height="18" aria-hidden="true"><use href="img/appearance.svg#light"/></svg>
+                </button></li>
+                <li><button type="button" class="dropdown-item" data-theme-choice="dark"
+                        aria-label="Dark" aria-pressed="false" title="Dark">
+                    <svg width="18" height="18" aria-hidden="true"><use href="img/appearance.svg#dark"/></svg>
+                </button></li>
+            </ul>
+        </div>
         <div id="login-out-region" aria-live="polite">
             <button type="button" class="btn am3-header-button" id="am3-login" data-bs-toggle="modal" data-bs-target="#loginModal" disabled>Login</button>
             <button type="button" class="btn am3-header-button" id="am3-logout" data-bs-toggle="modal" data-bs-target="#logoutModal" hidden>Logout</button>

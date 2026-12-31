@@ -345,8 +345,20 @@ async function expectTheme(page, theme) {
 
 async function checkTheme(page, context, base, mount, width, scenario) {
     const choice = page.locator("#am3-theme");
+    const options = page.locator("#am3-theme-options");
     await expectTheme(page, "light");
-    assert.equal(await choice.inputValue(), "system");
+    assert.equal(await choice.getAttribute("aria-label"), "Appearance: System");
+    assert.equal(await choice.locator("use").getAttribute("href"), "img/appearance.svg#system");
+    await choice.focus();
+    await page.keyboard.press("ArrowDown");
+    await options.waitFor();
+    assert.equal(await options.getByRole("button", { name: "System", pressed: true }).count(), 1);
+    await page.waitForFunction(() =>
+        Array.from(document.querySelectorAll("#am3-theme-options use")).every(icon => icon.getBBox().width > 0));
+    await checkWidth(page, `${mount}appearance dropdown ${width}`);
+    await page.keyboard.press("Escape");
+    await options.waitFor({ state: "hidden" });
+    assert.equal(await choice.evaluate(button => button === document.activeElement), true);
     await page.emulateMedia({ colorScheme: "dark" });
     await expectTheme(page, "dark");
     await checkWidth(page, `${mount}dark voter ${width}`);
@@ -361,36 +373,41 @@ async function checkTheme(page, context, base, mount, width, scenario) {
         return;
     }
 
-    await choice.focus();
-    await page.keyboard.press("End");
-    // Chromium can defer the select change until the option is confirmed.
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
-    assert.equal(await choice.inputValue(), "dark");
+    await options.waitFor({ state: "hidden" });
+    assert.equal(await choice.getAttribute("aria-label"), "Appearance: Dark");
+    assert.equal(await choice.locator("use").getAttribute("href"), "img/appearance.svg#dark");
+    assert.equal(await choice.evaluate(button => button === document.activeElement), true);
     await page.emulateMedia({ colorScheme: "light" });
     await expectTheme(page, "dark");
 
     if (scenario.blockedTheme) {
         await page.reload();
         await expectTheme(page, "light");
-        assert.equal(await choice.inputValue(), "system");
+        assert.equal(await choice.getAttribute("aria-label"), "Appearance: System");
         return;
     }
 
     assert.equal(await page.evaluate(() => localStorage.getItem("allmon3.theme")), "dark");
     await page.reload();
     await expectTheme(page, "dark");
-    assert.equal(await choice.inputValue(), "dark");
+    assert.equal(await choice.getAttribute("aria-label"), "Appearance: Dark");
 
     const other = await context.newPage();
     await other.goto(base);
     await expectTheme(other, "dark");
     const otherChoice = other.locator("#am3-theme");
-    assert.equal(await otherChoice.inputValue(), "dark");
-    await otherChoice.selectOption("light");
+    assert.equal(await otherChoice.getAttribute("aria-label"), "Appearance: Dark");
+    await otherChoice.click();
+    await other.getByRole("button", { name: "Light", exact: true }).click();
     await expectTheme(page, "light");
-    assert.equal(await choice.inputValue(), "light");
-    await otherChoice.selectOption("system");
-    await page.waitForFunction(() => document.querySelector("#am3-theme").value === "system");
+    assert.equal(await choice.getAttribute("aria-label"), "Appearance: Light");
+    await otherChoice.click();
+    await other.getByRole("button", { name: "System", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector("#am3-theme").getAttribute("aria-label") === "Appearance: System");
     await page.emulateMedia({ colorScheme: "dark" });
     await expectTheme(page, "dark");
     await other.close();

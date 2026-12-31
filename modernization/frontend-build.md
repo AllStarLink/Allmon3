@@ -9,7 +9,7 @@ Install the Debian `nodejs` and `node-typescript` build dependencies. The suppor
 
 Both Debian package entry points build the same frontend through the normal Make targets. The release target applies its version substitution before compilation. Installation adds a fingerprint of the emitted JavaScript to both HTML entry URLs. The compiler output also carries the fingerprint on relative module imports so browser caches refresh the dependency graph on a changed build. Entry points and their dependencies use URL paths relative to the application.
 
-Bootstrap, Barlow and their licenses ship with the application. See [the vendor asset inventory](../web/licenses/README.md) for release provenance and checksum verification.
+Bootstrap, Inter and their licenses ship with the application. See [the vendor asset inventory](../web/licenses/README.md) for release provenance and checksum verification.
 
 ## Optional browser checks
 

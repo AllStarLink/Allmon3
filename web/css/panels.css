@@ -12,7 +12,7 @@
 }
 
 [data-bs-theme="dark"] .am3-panel {
-    --panel-amber: #f2b544;
+    --panel-amber: var(--am3-amber);
 }
 
 .am3-panel .nodeline-header {
@@ -25,6 +25,11 @@
     border-radius: 11px 11px 0 0 !important;
     background: var(--am3-nodetitle-background, var(--am3-night, #081721));
     color: var(--am3-nodetitle-color, #f3f4ee);
+}
+
+[data-bs-theme="dark"] .am3-panel .nodeline-header {
+    background: var(--am3-nodetitle-background, var(--am3-wash));
+    color: var(--am3-nodetitle-color, var(--am3-ink));
 }
 
 .am3-panel .nodeline-header > * {
@@ -54,8 +59,8 @@
 .am3-panel-name {
     margin: 0;
     overflow-wrap: anywhere;
-    font-size: 1.12rem;
-    font-weight: 700;
+    font-size: 1rem;
+    font-weight: 600;
 }
 
 .am3-health {
@@ -75,7 +80,7 @@
     background: #9fb7bd;
 }
 
-[data-health="live"] .am3-health::before { background: var(--am3-lime, #b7ef4a); }
+[data-health="live"] .am3-health { display: none; }
 [data-health="stale"] .am3-health::before { background: #f2b544; }
 
 .am3-panel :is(.numconns-box, .uptime-box) {
@@ -190,7 +195,7 @@
     color: var(--am3-conntable-conn-keyed-color, var(--am3-ink)) !important;
 }
 
-.am3-panel tr.node-conn-keyed { border-inline-start: 3px solid var(--am3-lime, #b7ef4a); }
+.am3-panel tr.node-conn-keyed { border-inline-start: 3px solid var(--am3-success, var(--am3-lime, #b7ef4a)); }
 
 .am3-panel :is(th, td).node-conn-noconn {
     background: var(--am3-conntable-conn-noconn-bg-color, var(--am3-surface)) !important;
@@ -323,10 +328,10 @@ body {
     --am3-rssi-inactive: #b14941;
 }
 [data-bs-theme="dark"] body {
-    --am3-rssi-standard: #8bb8dd;
-    --am3-rssi-voted: var(--am3-lime, #b7ef4a);
-    --am3-rssi-mixed: #6cd3e2;
-    --am3-rssi-inactive: #fa8b80;
+    --am3-rssi-standard: var(--am3-accent);
+    --am3-rssi-voted: var(--am3-success);
+    --am3-rssi-mixed: var(--am3-cyan);
+    --am3-rssi-inactive: var(--am3-coral);
 }
 .am3-voter-row .progress-bar.bg-primary { background-color: var(--am3-rssi-standard) !important; }
 .am3-voter-row .progress-bar.bg-success { background-color: var(--am3-rssi-voted) !important; }

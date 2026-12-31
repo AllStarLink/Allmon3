@@ -31,8 +31,8 @@ Files: web/licenses/popper-MIT.txt
 Copyright: 2019 Federico Zivolo
 License: MIT
 
-Files: web/fonts/barlow*.woff2 web/licenses/barlow-OFL-1.1.txt
-Copyright: 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+Files: web/fonts/inter-*.woff2 web/licenses/inter-OFL-1.1.txt
+Copyright: 2020 The Inter Project Authors (https://github.com/rsms/inter)
 License: OFL-1.1
 
 License: MIT
