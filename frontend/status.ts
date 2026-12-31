@@ -1,4 +1,4 @@
-// Copyright(C) @@COPYDATE@@ AllStarLink. Licensed under the AGPLv3.
+// Copyright(C) 2023-2026 AllStarLink. Licensed under the AGPLv3.
 
 import { asRecord } from "./api.js";
 import { openCLI, openLink } from "./commands.js";

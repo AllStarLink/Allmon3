@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 #
-# Copyright(C) @@COPYDATE@@ AllStarLink
+# Copyright(C) 2023-2026 AllStarLink
 # Allmon3 and all components are Licensed under the AGPLv3
 # see https://raw.githubusercontent.com/AllStarLink/Allmon3/develop/LICENSE
 #
@@ -19,7 +19,7 @@ from .. import transport
 from ..auth_http import AuthHTTP, denied, error, invalid, scalar_form
 from ..ami_parser import VOTER_SCHEMA
 
-__BUILD_ID = "@@HEAD-DEVELOP@@"
+__BUILD_ID = "1.99.1"
 log = logging.getLogger(__name__)
 
 class ServerWS:

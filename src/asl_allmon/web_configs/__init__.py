@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 #
-# Copyright(C) @@COPYDATE@@ AllStarLink
+# Copyright(C) 2023-2026 AllStarLink
 # Allmon3 and all components are Licensed under the AGPLv3
 # see https://raw.githubusercontent.com/AllStarLink/Allmon3/develop/LICENSE
 #
@@ -10,7 +10,7 @@ import logging
 import re
 import sys
 
-_BUILD_ID = "@@HEAD-DEVELOP@@"
+_BUILD_ID = "1.99.1"
 log = logging.getLogger(__name__)
 
 class WebConfigs:

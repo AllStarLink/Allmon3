@@ -1,4 +1,4 @@
-// Copyright(C) @@COPYDATE@@ AllStarLink. Licensed under the AGPLv3.
+// Copyright(C) 2023-2026 AllStarLink. Licensed under the AGPLv3.
 
 import { appURL, asRecord } from "./api.js";
 import { pluginName, pluginResizeEvent, type Slot } from "./plugin-context.js";

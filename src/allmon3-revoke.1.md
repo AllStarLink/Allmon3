@@ -1,4 +1,4 @@
-% allmon3-revoke(1) allmon3-revoke @@HEAD-DEVELOP@@
+% allmon3-revoke(1) allmon3-revoke 1.99.1
 
 # NAME
 

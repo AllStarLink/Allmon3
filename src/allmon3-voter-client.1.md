@@ -1,4 +1,4 @@
-% allmon3-voter-client(1) allmon3-voter-client @@HEAD-DEVELOP@@
+% allmon3-voter-client(1) allmon3-voter-client 1.99.1
 % Jason McCormick
 % May 2023
 

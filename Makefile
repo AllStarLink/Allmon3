@@ -3,7 +3,7 @@
 #
 SRCNAME = Allmon3
 PKGNAME = allmon3
-RELVER = 1.11
+RELVER = 1.99.1
 DEBVER = 1
 PKGNAME = allmon3
 RELPLAT ?= deb$(shell lsb_release -rs 2> /dev/null)
@@ -47,11 +47,11 @@ $(DESTDIR)$(docdir)/%: %
 	install -D -m 0644  $< $@
 
 verset:
-	perl -pi -e 's/\@\@HEAD-DEVELOP\@\@/$(RELVER)/g' `grep -rl --exclude-dir=app @@HEAD-DEVELOP@@ src/ web/ frontend/`
+	perl -pi -e 's/\@\@HEAD-DEVELOP\@\@/$(RELVER)/g' `grep -rl --exclude-dir=app @@HEAD-DEVELOP@@ src/ web/ frontend/` /dev/null
 	perl -pi -e 's/\@\@COPYDATE\@\@/2023-$(shell date +%Y)/g' `grep -rl --exclude-dir=app @@COPYDATE@@ src/ web/ frontend/`
 
 deb:	debprep
-	$(MAKE) verset
+#	$(MAKE) verset
 	debchange --distribution stable --package $(PKGNAME) \
 		--newversion $(EPOCHVER)$(RELVER)-$(DEBVER).$(RELPLAT) \
 		"Autobuild of $(EPOCHVER)$(RELVER)-$(DEBVER) for $(RELPLAT)"

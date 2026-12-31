@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # allmon3-passwd - Password manager for Allmon3
 #
-# Copyright(C) @@COPYDATE@@ AllStarLink
+# Copyright(C) 2023-2026 AllStarLink
 # Allmon3 and all components are Licensed under the AGPLv3
 # see https://raw.githubusercontent.com/AllStarLink/Allmon3/develop/LICENSE
 #
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from asl_allmon.security import USER
 
-_BUILD_ID = "@@HEAD-DEVELOP@@"
+_BUILD_ID = "1.99.1"
 
 def get_user_index(lst, k, v):
     for i, dic in enumerate(lst):

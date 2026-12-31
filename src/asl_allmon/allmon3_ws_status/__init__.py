@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # almon3.py - Monitor ASL Asterisk server for events
 #
-# Copyright(C) @@COPYDATE@@ AllStarLink
+# Copyright(C) 2023-2026 AllStarLink
 # Allmon3 and all components are Licensed under the AGPLv3
 # see https://raw.githubusercontent.com/AllStarLink/Allmon3/develop/LICENSE
 #
@@ -14,7 +14,7 @@ from websockets.legacy.server import serve
 from .. import ami_conn, ami_parser, ws_broadcaster
 
 
-__BUILD_ID = "@@HEAD-DEVELOP@@"
+__BUILD_ID = "1.99.1"
 log = logging.getLogger(__name__)
 
 class NodeStatusWS:
