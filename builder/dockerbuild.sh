@@ -38,5 +38,6 @@ output_dir=$(cd "$output_dir" && pwd)
 image="allmon3-builder.$release.amd64"
 "$engine" build --platform linux/amd64 -f "$source_dir/builder/Dockerfile" -t "$image" \
   --build-arg ARCH=amd64 --build-arg OS="$release" \
+  "$source_dir/builder"
 "$engine" run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
   -v "$source_dir:/source:ro" -v "$output_dir:/packages" "$image"
