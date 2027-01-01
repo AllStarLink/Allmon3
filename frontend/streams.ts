@@ -12,8 +12,10 @@ export function element<K extends keyof HTMLElementTagNameMap>(
 }
 
 export function placeBefore(parent: HTMLElement, child: Element, next: Element | null): void {
-    if (child.parentNode === parent && "moveBefore" in parent && typeof parent.moveBefore === "function") {
-        parent.moveBefore(child, next);
+    // Bookworm's TypeScript 4.8 DOM declarations predate moveBefore.
+    const container = parent as HTMLElement & { moveBefore?: (node: Node, before: Node | null) => void };
+    if (child.parentNode === parent && typeof container.moveBefore === "function") {
+        container.moveBefore(child, next);
     } else {
         parent.insertBefore(child, next);
     }
