@@ -15,7 +15,7 @@ from websockets.exceptions import NegotiationError
 from websockets.legacy.server import WebSocketServerProtocol, serve
 from .. import ami_conn, ami_parser, ws_broadcaster
 
-__BUILD_ID = "1.99.1"
+__BUILD_ID = "1.99.3"
 log = logging.getLogger(__name__)
 
 VOTER_SUBPROTOCOL = f"allmon3.voter.v{ami_parser.VOTER_SCHEMA}"

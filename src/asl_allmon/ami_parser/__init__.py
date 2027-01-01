@@ -10,7 +10,7 @@ import logging
 import re
 from ..ami_conn import AMIException
 
-_BUILD_ID = "1.99.1"
+_BUILD_ID = "1.99.3"
 log = logging.getLogger(__name__)
 
 VOTER_SCHEMA = 1

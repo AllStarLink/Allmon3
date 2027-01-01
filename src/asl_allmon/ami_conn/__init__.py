@@ -10,7 +10,7 @@ import asyncio
 import logging
 import uuid
 
-_BUILD_ID = "1.99.1"
+_BUILD_ID = "1.99.3"
 log = logging.getLogger(__name__)
 
 _CONNECT_TIMEOUT = 10

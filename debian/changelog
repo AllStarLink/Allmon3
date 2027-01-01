@@ -1,3 +1,10 @@
+allmon3 (1.99.3-1) unstable; urgency=medium
+
+  * Build Debian packages on GitHub-hosted runners.
+  * Include on-demand phonebook lookups and web security and availability fixes.
+
+ -- Jason McCormick <jason@mfamily.org>  Fri, 01 Jan 2027 10:38:24 -0500
+
 allmon3 (1.99.2-1) stable; urgency=medium
 
   * Betat

@@ -14,7 +14,7 @@ from websockets.legacy.server import serve
 from websockets import exceptions as ws_exceptions
 from .. import ami_conn, ami_parser, transport
 
-__BUILD_ID = "1.99.1"
+__BUILD_ID = "1.99.3"
 log = logging.getLogger(__name__)
 
 class NodeCmdWS:

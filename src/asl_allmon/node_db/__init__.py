@@ -13,7 +13,7 @@ import time
 
 import aiohttp
 
-_BUILD_ID = "1.99.1"
+_BUILD_ID = "1.99.3"
 log = logging.getLogger(__name__)
 
 PHONEBOOK = "https://api.allstarlink.org/v1/directory/phonebook"

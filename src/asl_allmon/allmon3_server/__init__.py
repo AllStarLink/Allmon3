@@ -19,7 +19,7 @@ from .. import transport
 from ..auth_http import AuthHTTP, denied, error, invalid, scalar_form
 from ..ami_parser import VOTER_SCHEMA
 
-__BUILD_ID = "1.99.1"
+__BUILD_ID = "1.99.3"
 log = logging.getLogger(__name__)
 
 class ServerWS:

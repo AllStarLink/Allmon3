@@ -8,7 +8,7 @@ import sys
 from asl_allmon.remember import RememberStore
 from asl_allmon.security import Security, USER
 
-_BUILD_ID = "1.99.1"
+_BUILD_ID = "1.99.3"
 
 
 def main():

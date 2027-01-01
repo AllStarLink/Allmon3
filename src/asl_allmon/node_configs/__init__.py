@@ -11,7 +11,7 @@ import math
 import re
 from urllib.parse import unquote, unquote_plus, urljoin, urlsplit
 
-_BUILD_ID = "1.99.1"
+_BUILD_ID = "1.99.3"
 log = logging.getLogger(__name__)
 
 

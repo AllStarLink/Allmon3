@@ -19,7 +19,7 @@ from pathlib import Path
 
 from asl_allmon.security import USER
 
-_BUILD_ID = "1.99.1"
+_BUILD_ID = "1.99.3"
 
 def get_user_index(lst, k, v):
     for i, dic in enumerate(lst):
