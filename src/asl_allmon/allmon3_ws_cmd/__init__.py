@@ -1,27 +1,29 @@
 #!/usr/bin/python3
 # almon3.py - Monitor ASL Asterisk server for events
 #
-# Copyright(C) @@COPYDATE@@ AllStarLink
+# Copyright(C) 2023-2026 AllStarLink
 # Allmon3 and all components are Licensed under the AGPLv3
 # see https://raw.githubusercontent.com/AllStarLink/Allmon3/develop/LICENSE
 #
 
 import asyncio
 import base64
-import binascii
 import logging
 import re
 from websockets.legacy.server import serve
 from websockets import exceptions as ws_exceptions
-from .. import ami_conn, ami_parser
+from .. import ami_conn, ami_parser, transport
 
-__BUILD_ID = "@@HEAD-DEVELOP@@"
+__BUILD_ID = "1.99.3"
 log = logging.getLogger(__name__)
 
 class NodeCmdWS:
     """ Node command WS client """
 
     __MAX_MSG_LEN = 256
+    MAX_ACTIVE = 4
+    MAX_ACTIVE_GLOBAL = 32
+    active_global = 0
     RECEIVE_TIMEOUT = 5
     COMMAND_TIMEOUT = 25
     SEND_TIMEOUT = 10
@@ -31,8 +33,26 @@ class NodeCmdWS:
         self.node_id = node
         self.node_config = node_config
         self.web_config = web_config
+        self.active = 0
+
+    async def authorize(self, path, headers):
+        return transport.authorize_command(self.node_config, path, headers)
 
     async def handler(self, websocket):
+        # Admission belongs to the worker that owns the AMI operation. Closing
+        # the HTTP connection must not release a still-running command's slot.
+        if self.active >= self.MAX_ACTIVE or NodeCmdWS.active_global >= self.MAX_ACTIVE_GLOBAL:
+            await self.__send_response(websocket, "ERR: Command capacity exhausted")
+            return
+        self.active += 1
+        NodeCmdWS.active_global += 1
+        try:
+            await self._handle_admitted(websocket)
+        finally:
+            self.active -= 1
+            NodeCmdWS.active_global -= 1
+
+    async def _handle_admitted(self, websocket):
         try:
             async with asyncio.timeout(self.RECEIVE_TIMEOUT):
                 message = await websocket.recv()
@@ -45,7 +65,7 @@ class NodeCmdWS:
 
         try:
             response = await self.__run_command(message)
-        except (AttributeError, binascii.Error, UnicodeError, ValueError):
+        except (UnicodeError, ValueError):
             log.warning("Invalid command message for node %s", self.node_id)
             response = "ERR: Invalid command message"
         except TimeoutError:
@@ -67,22 +87,29 @@ class NodeCmdWS:
     async def __run_command(self, message):
         if not isinstance(message, str):
             return "ERR: Expected a text command"
-        cmd = ami_parser.decrypt_msg(message, self.node_config.password)
+        cmd = message
         if len(cmd) > self.__MAX_MSG_LEN:
             return f"ERR: cmd > {self.__MAX_MSG_LEN} chars not permitted"
-        if not re.match(r"^(core show|iax2|rpt|voter|database|susb|radio)", cmd):
+        if not re.match(r"^(core +show|iax2|rpt|voter|database|susb|radio)(?: |$)", cmd):
             return "ERR: last command not a supported type"
-        if "\r" in cmd or "\n" in cmd:
+        if any(ord(character) < 32 or 127 <= ord(character) <= 159 for character in cmd):
             return "ERR: Expected a single command"
 
         ami = ami_conn.AMI(self.node_config.host, self.node_config.port,
             self.node_config.user, self.node_config.password)
+        dispatched = False
         try:
             async with asyncio.timeout(self.COMMAND_TIMEOUT):
                 if not await ami.asl_create_connection():
                     raise ami_conn.AMIException("Unable to connect to AMI")
                 parser = ami_parser.AMIParser(ami)
+                dispatched = True
                 response = await parser.asl_cmd(cmd)
+        except (TimeoutError, ami_conn.AMIException, OSError):
+            if dispatched:
+                log.warning("AMI command outcome is unknown for node %s", self.node_id)
+                return "ERR: Command outcome unknown"
+            raise
         finally:
             await ami.close()
 
@@ -103,11 +130,14 @@ class NodeCmdWS:
         except ws_exceptions.ConnectionClosed:
             log.debug("Command peer disconnected for node %s", self.node_id)
 
+
     async def main(self):
         async with serve(
             self.handler,
-            host = self.web_config.ws_bind_addr,
+            host = "127.0.0.1",
             port = self.node_config.cmdport,
+            process_request=self.authorize,
+            logger=transport.COMMAND_LOG,
             max_size = 4096,
             close_timeout = self.CLOSE_TIMEOUT,
             ):

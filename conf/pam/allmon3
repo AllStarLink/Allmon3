@@ -1,0 +1,5 @@
+# Allmon3 web authentication and account policy.
+# The first hidden PAM prompt receives the submitted password. Configure
+# hidden MFA prompts after the password prompt.
+@include common-auth
+@include common-account

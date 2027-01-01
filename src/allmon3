@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # almon3.py - Monitor ASL Asterisk server for events
 #
-# Copyright(C) @@COPYDATE@@ AllStarLink
+# Copyright(C) 2023-2026 AllStarLink
 # Allmon3 and all components are Licensed under the AGPLv3
 # see https://raw.githubusercontent.com/AllStarLink/Allmon3/develop/LICENSE
 #
@@ -9,133 +9,24 @@
 import argparse
 import asyncio
 import configparser
-import errno
+import json
 import logging
-import logging.handlers
 import os
-import re
+import secrets
 import signal
-import sys
+import socket
 from asl_allmon import allmon3_server, allmon3_ws_status, allmon3_ws_cmd, allmon3_ws_voter
-from asl_allmon import node_configs, node_db, security, web_configs
+from asl_allmon import node_configs, node_db, security, transport, web_configs
 
-_BUILD_ID = "@@HEAD-DEVELOP@@"
+_BUILD_ID = "1.99.3"
 
-
-# Handle Signals
-def sigterm_handler(_signo, _stack_frame):
-    log.info("exiting on signal %d", _signo)
-    for t in __global_tasks:
-        log.debug("killing task: %s", t.get_name())
-        t.cancel(msg="terminate by signal")
-    sys.exit(0)
-signal.signal(signal.SIGINT, sigterm_handler)
-signal.signal(signal.SIGHUP, sigterm_handler)
-signal.signal(signal.SIGTERM, sigterm_handler)
-
-def sigusr1_handler(_signo, _stack_frame):
-    log.info("received SIGUSR1; refreshing configuration and database")
-    try:
-
-        node_configuration = node_configs.NodeConfigs(config_file, filter_list)
-        web_configuration = web_configs.WebConfigs(web_config_file)
-        if os.path.exists(menu_config_file):
-            menu_ini = configparser.ConfigParser()
-            menu_ini.optionxform = str
-            menu_ini.read(menu_config_file)
-            # build this as a string to preserve ordering later
-            # in Javascript
-            full_menu = "[ "
-            for m in menu_ini:
-                if m != "DEFAULT":
-                    menu_string = "[";
-                    for sm in menu_ini[m]:
-                        menu_string += f"{{\"{sm}\" : \"{menu_ini[m][sm]}\"}}, "
-                    menu_string = re.sub(r",\s$", "] ", menu_string)
-                    menu_string = f"{{ \"{m}\" : {menu_string} }}";
-                    full_menu += f"{menu_string} ,"
-            full_menu = re.sub(r",$", "]", full_menu)
-            web_configuration.menu = full_menu
-        server_security.reload_db()
-        log.info("reloaded node, web, menu, and sercurity configs")
-
-    except Exception as e:
-        log.error("unable to get allmondb: %s", e)
-        if len(allmon_db.node_database) > 0:
-            log.info("info fields will use cached data until an update succeeds")
-        else:
-            log.error("info fields will be labeled UNAVAILABLE until the data is retrieved")
-signal.signal(signal.SIGUSR1, sigusr1_handler)
-
-
-## Startup coroutines
-async def start_tasks():
-    log.debug("enter start_tasks()")
-    tasks = []
-    try:
-        for n, c in node_configuration.nodes.items():
-            c.monport = web_configuration.ws_port_start + len(tasks)
-            log.info("starting status ws %s@%s on port %s", n, c.host, c.monport)
-            status_ws =  allmon3_ws_status.NodeStatusWS(n, c, allmon_db, web_configuration)
-            tasks.append(asyncio.create_task(status_ws.main()))
-
-            c.cmdport = web_configuration.ws_port_start + len(tasks)
-            log.info("starting cmd ws %s@%s on port %s", n, c.host, c.cmdport)
-            node_ws = allmon3_ws_cmd.NodeCmdWS(n, c, web_configuration)
-            tasks.append(asyncio.create_task(node_ws.main()))
-
-            if hasattr(c, "voterports"):
-                for v in c.voterports.keys():
-                    vport = web_configuration.ws_port_start + len(tasks)
-                    c.voterports.update({ v : vport })
-                    log.info("starting voter ws %s@%s on port %s", v, c.host, vport)
-                    voter_ws =  allmon3_ws_voter.NodeVoterWS(v, c, web_configuration)
-                    tasks.append(asyncio.create_task(voter_ws.main()))
-
-        log.info("starting allmon3 master ws on port %s", web_configuration.http_port)
-        a3server = allmon3_server.ServerWS(web_configuration,
-            node_configuration, server_security)
-        tasks.append(asyncio.create_task(a3server.main()))
-
-        log.info("starting node_db updater")
-        tasks.append(asyncio.create_task(allmon_db.db_updater(node_configuration, web_configuration.node_overrides)))
-
-        global __global_tasks
-        __global_tasks = tasks
-
-        try:
-            await asyncio.gather(*tasks)
-        except asyncio.CancelledError:
-            log.info("all tasks in start_tasks() cancelled")
-
-
-    except asyncio.CancelledError as e:
-        log.debug("ending asyncio tasks")
-        for t in tasks:
-            t.cancel()
-            tasks = []
-
-    except Exception as e:
-        log.debug("exception of start_tasks()")
-        raise e
-
-    finally:
-        log.debug("finally of start_tasks()")
-        for t in tasks:
-            t.cancel()
-
-
-######## MAIN PROGRAM ########
-
-# Master Task Array
-__global_tasks = []
 
 # Args and Log Setup
 ap = argparse.ArgumentParser(description="Connect to an ASL Asterisk server and print rpt stats")
 ap.add_argument("--nodes", type=str, help="Only start the node(s) listed as --node NODE[,NODE,...]")
 ap.add_argument("--config", help="path to INI configuration allmon3 nodes (default /etc/allmon3/allmon3.ini)")
-ap.add_argument("--webconfig", help="path to INI configuration for web services (default /etc/allmon3/web.ini")
-ap.add_argument("--menuconfig", help="path to INI configuration for menus (default /etc/allmon3/menu.ini")
+ap.add_argument("--webconfig", help="path to INI configuration for web services (default /etc/allmon3/web.ini)")
+ap.add_argument("--menuconfig", help="path to INI configuration for menus (default /etc/allmon3/menu.ini)")
 ap.add_argument("--debug", help="enable debug-level logging output", action="store_true")
 ap.add_argument("--debugmodule", type=str, help="enable debugging only for module specified")
 ap.add_argument("--version", help="get the version of the software", action="version", version='%(prog)s {}'.format(_BUILD_ID))
@@ -175,67 +66,110 @@ if args.menuconfig:
 else:
     menu_config_file = "/etc/allmon3/menu.ini"
 
-try:
-    # Config Parse
-    if not os.path.exists(config_file):
-        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), config_file)
-    log.debug("config file is %s", config_file)
 
-    if args.nodes:
-        filter_list = args.nodes.split(",")
-    else:
-        filter_list = None
+def read_configuration(previous=None):
+    for path in (config_file, web_config_file):
+        if not os.path.isfile(path):
+            raise FileNotFoundError(path)
+    config = web_configs.WebConfigs(web_config_file)
+    transport.validate_web_config(config)
+    nodes = node_configs.NodeConfigs(config_file, args.nodes.split(",") if args.nodes else None, config.base_path)
+    config.http_port = int(config.http_port)
+    config.monitor_ports = {}
+    port = config.ws_port_start
+    if not 1 <= config.http_port <= 65535:
+        raise ValueError("Invalid HTTP_PORT")
 
-    node_configuration = node_configs.NodeConfigs(config_file, filter_list)
+    for node in nodes.nodes.values():
+        node.monport, node.cmdport = port, port + 1
+        node.command_token = secrets.token_urlsafe(32)
+        config.monitor_ports[port] = None
+        port += 2
+        for voter in node.voterports:
+            node.voterports[voter] = port
+            config.monitor_ports[port] = allmon3_ws_voter.VOTER_SUBPROTOCOL
+            port += 1
+    if not 1 <= config.ws_port_start <= 65535 or port > 65536:
+        raise ValueError("Invalid WebSocket port allocation")
+    if config.ws_port_start <= config.http_port < port:
+        raise ValueError("HTTP_PORT overlaps the WebSocket ports")
+    config.listen_ports = {config.http_port, *range(config.ws_port_start, port)}
+    if previous:
+        for new_port in sorted(config.listen_ports - previous.listen_ports):
+            with socket.socket() as candidate:
+                candidate.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                try:
+                    candidate.bind(("127.0.0.1", new_port))
+                except OSError as error:
+                    raise ValueError(f"Requested TCP port {new_port} is unavailable") from error
 
-    if not os.path.exists(web_config_file):
-        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), web_config_file)
-    log.debug("web config file is %s", web_config_file)
-    web_configuration = web_configs.WebConfigs(web_config_file)
+    if os.path.exists(menu_config_file):
+        menu = configparser.ConfigParser()
+        menu.optionxform = str
+        with open(menu_config_file) as source:
+            menu.read_file(source)
+        config.menu = json.dumps([{section: [{key: value} for key, value in menu[section].items()]}
+                                  for section in menu.sections()])
 
-    if not os.path.exists(menu_config_file):
-        log.info(f"no {menu_config_file} found; no menu data available")
-    else:
-        menu_ini = configparser.ConfigParser()
-        menu_ini.optionxform = str
-        menu_ini.read(menu_config_file)
+    auth = security.Security(config.user_table, config.restrictions_table, config=config)
+    return nodes, config, auth
 
-        # build this as a string to preserve ordering later
-        # in Javascript
-        full_menu = "[ "
-        for m in menu_ini:
-            if m != "DEFAULT":
-                menu_string = "[";
-                for sm in menu_ini[m]:
-                    menu_string += f"{{\"{sm}\" : \"{menu_ini[m][sm]}\"}}, "
-                menu_string = re.sub(r",\s$", "] ", menu_string)
-                menu_string = f"{{ \"{m}\" : {menu_string} }}";
-                full_menu += f"{menu_string} ,"
-        full_menu = re.sub(r",$", "]", full_menu)
-        web_configuration.menu = full_menu
 
-    if not os.path.exists(web_configuration.user_table):
-        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), web_configuration.user_table)
-    log.debug("user_table file is %s", web_configuration.user_table)
-    log.debug("restriction_table file is %s", web_configuration.restrictions_table)
-    server_security = security.Security(web_configuration.user_table,
-        web_configuration.restrictions_table)
+async def serve_configuration(nodes, config, auth, database):
+    database.configure(config.node_overrides)
+    async with asyncio.TaskGroup() as tasks:
+        for node, details in nodes.nodes.items():
+            tasks.create_task(allmon3_ws_status.NodeStatusWS(node, details, database, config).main())
+            tasks.create_task(allmon3_ws_cmd.NodeCmdWS(node, details, config).main())
+            for voter in details.voterports:
+                tasks.create_task(allmon3_ws_voter.NodeVoterWS(voter, details, config).main())
+        tasks.create_task(allmon3_server.ServerWS(config, nodes, auth).main())
+        tasks.create_task(database.db_updater())
 
-    allmon_db = node_db.ASLNodeDB()
 
-except node_configs.ASLNodeConfigException as e:
-    log.error(e)
-    sys.exit(1)
+async def main():
+    database = node_db.ASLNodeDB()
+    loop = asyncio.get_running_loop()
+    reload_requested = asyncio.Event()
+    stop_requested = asyncio.Event()
+    loop.add_signal_handler(signal.SIGUSR1, reload_requested.set)
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        loop.add_signal_handler(sig, stop_requested.set)
 
-except Exception as e:
-    raise e
+    configuration = read_configuration()
+    running = asyncio.create_task(serve_configuration(*configuration, database))
+    reload_wait = asyncio.create_task(reload_requested.wait())
+    stop_wait = asyncio.create_task(stop_requested.wait())
+    try:
+        while True:
+            await asyncio.wait((running, reload_wait, stop_wait), return_when=asyncio.FIRST_COMPLETED)
+            if running.done():
+                await running
+                return
+            if stop_wait.done():
+                return
 
-# Execute the main status gathering loop
-log.debug("starting the main work loop")
-try:
-    asyncio.run(start_tasks())
+            reload_requested.clear()
+            reload_wait = asyncio.create_task(reload_requested.wait())
+            try:
+                candidate = read_configuration(configuration[1])
+            except node_configs.ASLNodeConfigException as error:
+                log.error("Configuration reload rejected: %s", error)
+                continue
+            except (Exception, SystemExit) as error:
+                log.error("Configuration reload rejected (%s)", type(error).__name__)
+                continue
 
-finally:
-    log.debug("__main__ finally")
+            running.cancel()
+            await asyncio.gather(running, return_exceptions=True)
+            configuration = candidate
+            running = asyncio.create_task(serve_configuration(*configuration, database))
+            log.info("Activated new configuration and invalidated in-memory sessions")
+    finally:
+        for task in (running, reload_wait, stop_wait):
+            task.cancel()
+        await asyncio.gather(running, reload_wait, stop_wait, return_exceptions=True)
 
-sys.exit(0)
+
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -1,39 +1,118 @@
 name: 'Make and Publish Pkgs'
-run-name: Package ${{ github.event.repository.name }}(${{ github.ref_name }}) for ${{ inputs.os }}/${{ inputs.arch }}, Publish to ${{ inputs.deployment-environment }}
-on: 
+run-name: Package ${{ github.event.repository.name }} (${{ github.ref_name }}) for ${{ inputs.os }}, publish to ${{ inputs.aptly-repo }}
+
+on:
   workflow_dispatch:
     inputs:
       os:
         description: 'Debian Release Version'
         type: choice
         options:
+          - all
           - bookworm
           - trixie
-      gh-rel:
-        description: 'GitHub Release Tag (for debs)'
-        type: string
       aptly-repo:
-        description: 'Aptly Repository Stream'
+        description: 'Aptly Repository Stream (none: build only, publish nothing)'
         type: choice
         options:
-          - beta
+          - none
           - devel
-      arch:
-        description: 'Platform Architecture (Do not change)'
-        type: choice
-        options:
-          - amd64
+          - beta
+      gh-rel:
+        description: 'GitHub Release Tag (for debs; not used with none)'
+        type: string
 
-env:
-  APTLY_API_USER: ${{secrets.APTLY_API_USER}}
-  APTLY_API_PASS: ${{secrets.APTLY_API_PASS}}
-  APTLY_GPG_PASSPHRASE: ${{secrets.APTLY_GPG_PASSPHRASE}}
+permissions:
+  contents: read
 
 jobs:
-  make-packages:
-    uses: AllStarLink/asl3-workflows/.github/workflows/ephemeral_ec2_run-this.yml@develop
-    with:
-      run-this: ./builder/dockerbuild.sh -a ${{ inputs.arch	}} -o ${{ inputs.os }} --gh-rel ${{ inputs.gh-rel }} -r ${{ inputs.aptly-repo }} 
-      arch: ${{ inputs.arch == 'armhf' && 'arm64' || inputs.arch == 'aarch64' && 'arm64' || inputs.arch == 'amd64' && 'x86_64' || inputs.arch == 'riscv64' && 'x86_64' || inputs.arch }}
-      artifact-path: '/actions-runner/_work/asl3-update-nodelist/_debs/'
-    secrets: inherit
+  # Find missing releases or bad credentials before spending time building
+  check:
+    name: Check settings
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write  # needed to see draft releases
+    outputs:
+      os: ${{ steps.os.outputs.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: List Debian releases
+        id: os
+        env:
+          OS: ${{ inputs.os }}
+          ALL_OS: '["bookworm","trixie"]'
+        run: |
+          if [ "$OS" = all ]; then
+            echo "os=$ALL_OS" >> "$GITHUB_OUTPUT"
+          else
+            echo "os=[\"$OS\"]" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check release and repository access
+        if: inputs.aptly-repo != 'none'
+        run: ./builder/publish.sh --check -r "$APTLY_REPO" --gh-rel "$GH_REL" -o "$(jq -r 'join(" ")' <<< "$OS_LIST")"
+        env:
+          OS_LIST: ${{ steps.os.outputs.os }}
+          APTLY_REPO: ${{ inputs.aptly-repo }}
+          GH_REL: ${{ inputs.gh-rel }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APTLY_API_USER: ${{ secrets.APTLY_API_USER }}
+          APTLY_API_PASS: ${{ secrets.APTLY_API_PASS }}
+          APTLY_GPG_PASSPHRASE: ${{ secrets.APTLY_GPG_PASSPHRASE }}
+
+  build:
+    name: Build ${{ matrix.os }}/${{ matrix.arch }}
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.check.outputs.os) }}
+        arch: [amd64]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build packages
+        run: |
+          ./builder/dockerbuild.sh -a ${{ matrix.arch }} -o ${{ matrix.os }} -d "$RUNNER_TEMP/debs"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: debs-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/debs/*.deb
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+
+  publish:
+    name: Publish to ${{ inputs.aptly-repo }}
+    needs: [check, build]
+    if: inputs.aptly-repo != 'none'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write  # upload to the release
+    concurrency:
+      group: publish-pkgs
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: debs-*
+          path: ${{ runner.temp }}/debs
+      - name: Publish packages
+        run: ./builder/publish.sh -r "$APTLY_REPO" --gh-rel "$GH_REL" -o "$(jq -r 'join(" ")' <<< "$OS_LIST")" "$RUNNER_TEMP/debs"
+        env:
+          OS_LIST: ${{ needs.check.outputs.os }}
+          APTLY_REPO: ${{ inputs.aptly-repo }}
+          GH_REL: ${{ inputs.gh-rel }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APTLY_API_USER: ${{ secrets.APTLY_API_USER }}
+          APTLY_API_PASS: ${{ secrets.APTLY_API_PASS }}
+          APTLY_GPG_PASSPHRASE: ${{ secrets.APTLY_GPG_PASSPHRASE }}

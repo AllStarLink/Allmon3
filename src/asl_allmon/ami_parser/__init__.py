@@ -1,20 +1,25 @@
 #!/usr/bin/python3
 #
-# Copyright(C) @@COPYDATE@@ AllStarLink
+# Copyright(C) 2023-2026 AllStarLink
 # Allmon3 and all components are Licensed under the AGPLv3
 # see https://raw.githubusercontent.com/AllStarLink/Allmon3/develop/LICENSE
 #
 
 import asyncio
-import base64
-from datetime import datetime
-from itertools import cycle
 import logging
 import re
 from ..ami_conn import AMIException
 
-_BUILD_ID = "@@HEAD-DEVELOP@@"
+_BUILD_ID = "1.99.3"
 log = logging.getLogger(__name__)
+
+VOTER_SCHEMA = 1
+_VOTER_CLIENT = re.compile(r"(?s)(.+?)(\s+[Mm]ix)?(\s+Master)?(\s+ActiveMaster)?(\s+Inactive)?")
+
+
+def voter_snapshot(node, state):
+    return {"version": VOTER_SCHEMA, "node": node, "state": state, "clients": []}
+
 
 ## Command Execution Portions
 ##
@@ -193,10 +198,9 @@ class AMIParser:
                 node_conns[nname].update( { "IP" : nip , "DIR" : ndir , "CTIME" : nctime ,
                     "CSTATE" : ncstate , "PTT" : False, "SSK" : -1, "SSU" : -1, "MODE" : "UNSET"} )
 
-                # If nname is in the downloaded database, set it and move on
-                if nname in node_database:
-                    node_conns[nname]["DESC"] = "{0} {1} {2}".format(node_database[nname]['CALL'],
-                        node_database[nname]['DESC'], node_database[nname]['LOC']).strip()
+                description = node_database.description(nname)
+                if description is not None:
+                    node_conns[nname]["DESC"] = description
 
                 # Connections of 3nnnnnn are Echolink
                 elif re.match(r'^3[0-9]{6}$', nname):
@@ -251,6 +255,10 @@ class AMIParser:
         else:
             log.debug("processed %s connections", conn_count)
 
+        description = node_database.description(str(curr_node))
+        if description is None:
+            description = "Private" if int(curr_node) < 2000 else "Unavailable"
+        node_mon_list[curr_node]["DESC"] = description
         node_mon_list[curr_node]["CONNS"] = node_conns
 
         node_mon_list[curr_node]["UPTIME"] = await self.get_node_uptime()
@@ -258,66 +266,78 @@ class AMIParser:
         log.debug("exiting parse_xstat(%s)", curr_node)
 
     async def parse_voter_data(self, curr_node):
-        log.debug("entering parse_voter_data()")
-        # voters = { VOTED : None , VOTERS : { clientid : RSSI , .... } }
-        voters = { "VOTED" : None , "VOTERS" : {} }
-        curr_client = 0
+        """Return a full VoterStatus snapshot for the requested node."""
+        command = f"ACTION: VoterStatus\r\nNODE: {curr_node}\r\n"
+        response = await self.__ami_conn.asl_cmd_response(command)
 
-        voterstatus_cmd = f"ACTION: VoterStatus\r\nNODE: {curr_node}\r\n"
-        response = await self.__ami_conn.asl_cmd_response(voterstatus_cmd)
+        snapshot = voter_snapshot(curr_node, "error")
+        clients = {}
+        aliases = {}
+        current_client = None
+        seen_rssi = False
+        voted = None
+        seen_response = False
+        seen_node = False
 
-        lines = re.split(r'[\n\r]+', response)
-        for line in lines:
-            if re.match(r'^Client', line):
-                parts = line.split(maxsplit=1)
-                curr_client = parts[1] if len(parts) > 1 else ""
-                voters["VOTERS"][curr_client] = 0
-            elif re.match(r'^RSSI', line):
-                rssi = re.split(r":\s", line)
-                voters["VOTERS"][curr_client] = int(rssi[1])
-            elif re.match(r'Voted', line):
-                voted = re.split(r":\s", line)
-                voters["VOTED"] = voted[1]
+        for line in response.split("\n"):
+            key, separator, value = line.partition(":")
+            key = key.strip().lower()
+            value = value.strip()
 
-        voter_html = ""
-        for n, r in voters["VOTERS"].items():
-            rssipct = 0
-            if r == 255:
-                rssipct = 100
-            else:
-                rssipct = int(r) * .35 + 10
+            if key == "response":
+                if seen_response or value.lower() != "success":
+                    return snapshot
+                seen_response = True
+            elif key == "node":
+                if seen_node or value != str(curr_node):
+                    return snapshot
+                seen_node = True
+            elif key == "voted":
+                if voted is not None:
+                    return snapshot
+                voted = value
+                current_client = None
+            elif key == "client":
+                if not value or value in clients:
+                    return snapshot
 
-            barcolor = "primary"
-            if n == voters["VOTED"]:
-                barcolor = "success"
-            if re.search(r"\s[Mm]ix", n):
-                barcolor = "info"
-                n = re.sub(r"\s[Mm]ix", "", n)
-            if re.search(r"\sInactive", n):
-                barcolor = "danger"
-                n = re.sub(r"\sInactive", "", n)
+                # chan_voter appends these fields in a fixed order to the
+                # display name, but reports the bare name in Voted.
+                name, mix, master, active_master, inactive = _VOTER_CLIENT.fullmatch(value).groups()
+                aliases.setdefault(name, []).append(value)
+                current_client = {
+                    "id": value,
+                    "label": name + (master or "") + (active_master or ""),
+                    "rssi": None,
+                    "voted": False,
+                    "mix": mix is not None,
+                    "inactive": inactive is not None,
+                }
+                clients[value] = current_client
+                seen_rssi = False
+            elif key == "rssi" and current_client is not None:
+                reading = re.fullmatch(r"0*([0-9]{1,3})", value)
+                current_client["rssi"] = None
+                if not seen_rssi and separator and reading:
+                    rssi = int(reading[1])
+                    if rssi <= 255:
+                        current_client["rssi"] = rssi
+                seen_rssi = True
 
-            voter_html += "<div class=\"row justify-content-md-center\">"
-            voter_html += "  <div class=\"col-4 col-md-2 text-end\">"
-            voter_html += "    <b>{}</b>".format(n)
-            voter_html += "  </div>"
-            voter_html += "  <div class=\"col-8 col-md-10\">"
-            voter_html += "    <div class=\"progress\" role=\"progressbar\" aria-valuenow=\"{}\"".format(rssipct)
-            voter_html += "    aria-valuemin=\"0\" aria-valuemax=\"100\">"
-            voter_html += "      <div class=\"progress-bar progress-bar-striped bg-{}\" style=\"width: {}%\">{}</div>".format(barcolor, rssipct, r)
-            voter_html += "    </div>"
-            voter_html += "  </div>"
-            voter_html += "</div>"
+        if not (seen_response and seen_node):
+            return snapshot
 
+        if voted in clients:
+            clients[voted]["voted"] = True
+        elif voted in aliases:
+            matches = aliases[voted]
+            if len(matches) != 1:
+                return snapshot
+            clients[matches[0]]["voted"] = True
 
-        voter_html += "<div class=\"row d-flex align-items-center\">"
-        voter_html += "  <div class=\"col-2\">&nbsp</div>"
-        voter_html += "  <div class=\"col-8\">"
-        voter_html += "    Last Update: {}".format(datetime.now())
-        voter_html += "  </div>"
-        log.debug("exiting parse_voter_data()")
-
-        return voter_html
+        snapshot["state"] = "ok" if clients else "empty"
+        snapshot["clients"] = list(clients.values())
+        return snapshot
 
     async def get_node_uptime(self):
         """ Seconds since app_rpt started, or -1 if it isn't reported """
@@ -335,21 +355,6 @@ def parse_rpt_uptime(response):
     if not m:
         return -1
     return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
-
-# To prevent casual interception/hacking, the cmd messages
-# are xor'd with the node admin key. The messages are base64-encoded.
-# Note: this is _not_ cryptographically secure... if you're concerned
-# about that you shouldn't be doing whatever it is you're doing
-# with this program.
-def decrypt_msg(data, key):
-    log.debug("entering decrypt_msg")
-    log.debug("msg: %s", data)
-    data_bytes = data.encode("UTF-8")
-    msg_bytes = base64.b64decode(data_bytes)
-    msg_x = msg_bytes.decode("UTF-8")
-    msg = ''.join(chr(ord(x) ^ ord(y)) for (x,y) in zip(msg_x, cycle(key)))
-    log.debug("msg: %s", msg)
-    return msg
 
 class AMIParserException(Exception):
     """ specific Exception for class """

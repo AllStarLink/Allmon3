@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <!--
 #
-# Copyright(C) @@COPYDATE@@ AllStarLink
+# Copyright(C) 2023-2026 AllStarLink
 # Allmon3 and all components are Licensed under the AGPLv3
 # see https://raw.githubusercontent.com/AllStarLink/Allmon3/develop/LICENSE
-# Bootstrap libraries are licensed seaprately
+# Bootstrap libraries are licensed separately
 # SVG icons inline are from FontAwesome licensed under CC-BY-4.0
 #  create commons with attribution
 
@@ -12,17 +12,21 @@
 -->
 <html lang="en">
 <head>
-	<meta http-equiv="content-type" content="text/html; charset=UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'self'">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="">
     <meta name="author" content="AllStarLink">
     <title>Allmon3 Voter</title>
 
-	<!-- CSS -->
-	<link href="css/bootstrap.min.css?v=@@HEAD-DEVELOP@@" rel="stylesheet" crossorigin="anonymous">
-    <link href="css/main.css?v=@@HEAD-DEVELOP@@" rel="stylesheet">
-    <link href="css/custom.css?v=@@HEAD-DEVELOP@@" rel="stylesheet">
+    <script src="js/app/theme.js?build=@@FRONTEND-BUILD@@"></script>
+
+    <!-- CSS -->
+	<link href="css/bootstrap.min.css?v=1.99.3" rel="stylesheet" crossorigin="anonymous">
+    <link href="css/inter.css?v=1.99.3" rel="stylesheet">
+    <link href="css/main.css?v=1.99.3&amp;rev=4" rel="stylesheet">
+    <link href="css/panels.css?v=1.99.3&amp;rev=4" rel="stylesheet">
+    <link href="css/custom.css?v=1.99.3" rel="stylesheet">
 
     <!-- Favicons -->
 	<link rel="apple-touch-icon" href="img/favicons/favicon-180x180.png" type="image/png" sizes="180x180">
@@ -36,13 +40,48 @@
 
 <body>
 
-<header class="navbar navbar-dark sticky-top flex-md-nowrap p-0">
-  <a class="navbar-brand col-md-3 col-lg-2 me-0 px-3 fs-6" href="index.html"><img id="header-banner-img" class="header-banner-img" src="img/asl-banner-logo.png" alt="asl-logo"></a> <!--configparam name -->
-  <button id="collapse-navbar-button" class="navbar-toggler position-absolute d-md-none collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#sidebarMenu" aria-controls="sidebarMenu" aria-expanded="false" aria-label="Toggle navigation">
-    <span class="navbar-toggler-icon"></span>
-  </button>
-  <div id="navbar-midbar" class="navbar-midbar d-none d-sm-block"></div>
-  <div id="navbar-right" class="navbar-right"></div>
+<a class="visually-hidden-focusable am3-skip" href="#am3-main">Skip to content</a>
+<header class="navbar navbar-dark sticky-top am3-header">
+    <a class="navbar-brand am3-logo-plate" href="index.html">
+        <img id="header-banner-img" class="header-banner-img" src="img/asl-banner-logo-dark.png" alt="AllStarLink">
+    </a>
+    <div class="am3-title">
+        <span class="am3-wordmark">Receiver voting</span>
+        <h1 id="navbar-midbar" class="navbar-midbar">Allmon3</h1>
+    </div>
+    <div id="navbar-right" class="navbar-right">
+        <div class="dropdown">
+            <button id="am3-theme" class="btn am3-header-button dropdown-toggle" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false" aria-controls="am3-theme-options"
+                aria-label="Appearance: System" title="Appearance">
+                <svg width="18" height="18" aria-hidden="true"><use href="img/appearance.svg#system"/></svg>
+            </button>
+            <ul id="am3-theme-options" class="dropdown-menu dropdown-menu-end" aria-labelledby="am3-theme">
+                <li><button type="button" class="dropdown-item active" data-theme-choice="system"
+                        aria-label="System" aria-pressed="true" title="System">
+                    <svg width="18" height="18" aria-hidden="true"><use href="img/appearance.svg#system"/></svg>
+                </button></li>
+                <li><button type="button" class="dropdown-item" data-theme-choice="light"
+                        aria-label="Light" aria-pressed="false" title="Light">
+                    <svg width="18" height="18" aria-hidden="true"><use href="img/appearance.svg#light"/></svg>
+                </button></li>
+                <li><button type="button" class="dropdown-item" data-theme-choice="dark"
+                        aria-label="Dark" aria-pressed="false" title="Dark">
+                    <svg width="18" height="18" aria-hidden="true"><use href="img/appearance.svg#dark"/></svg>
+                </button></li>
+            </ul>
+        </div>
+        <div id="login-out-region" aria-live="polite">
+            <button type="button" class="btn am3-header-button" id="am3-login" data-bs-toggle="modal" data-bs-target="#loginModal" disabled>Login</button>
+            <button type="button" class="btn am3-header-button" id="am3-logout" data-bs-toggle="modal" data-bs-target="#logoutModal" hidden>Logout</button>
+        </div>
+        <button id="collapse-navbar-button" class="btn am3-header-button d-lg-none" type="button"
+            data-bs-toggle="offcanvas" data-bs-target="#sidebarMenu" aria-controls="sidebarMenu"
+            aria-expanded="false" aria-label="Toggle navigation">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+    </div>
 </header>
 
 <!-- SVG Symbols -->
@@ -69,39 +108,40 @@
 </svg>
 
 <!-- Begin Login Modal -->
-<div class="modal fade" id="loginModal" tabindex="-1" aria-labelledby="loginModalLabel"
-     aria-hidden="true" data-bs-backdrop="static" data-bs-target="#staticBackdrop">
+<div class="modal fade" id="loginModal" tabindex="-1"
+     aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog">
-        <form id="loginBox">
+        <form id="loginBox" method="post">
         <div id="login-modal-content" class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="loginModalLabel">Login</h5>
+                <h2 class="modal-title" id="loginModalLabel" aria-live="polite">Login</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div id="login-modal-body" class="modal-body">
-                <div class="container-flex">
-                    <div class="row align-items-center">
-                        <div class="col-4 fw-bolder text-end">
-                            <label for="user">Username</label>
-                        </div>
-                        <div class="col-6">
-                            <input type="text" autocomplete="username" size="20" id="user" name="user"><br>
-                        </div>
+                <p class="alert alert-warning" id="am3-http-warning" hidden>HTTP is unencrypted. Anyone who can intercept your traffic can read your credentials and session activity.</p>
+                <div id="am3-credentials">
+                    <div class="mb-3">
+                        <label class="form-label" for="user">Username</label>
+                        <input type="text" class="form-control" autocomplete="username" id="user" required>
                     </div>
-                    <div class="row align-items-center mt-2">
-                        <div class="col-4 fw-bolder text-end">
-                            <label for="pass">Password</label>
-                        </div>
-                        <div class="col-6">
-                            <input type="password" autocomplete="current-password" size="20" id="pass" name="pass">
-                        </div>
+                    <div>
+                        <label class="form-label" for="pass">Password</label>
+                        <input type="password" class="form-control" autocomplete="current-password" id="pass" required>
+                    </div>
+                    <div class="form-check mt-3" id="am3-remember-row" hidden>
+                        <input class="form-check-input" type="checkbox" id="am3-remember" disabled>
+                        <label class="form-check-label" for="am3-remember" id="am3-remember-label"></label>
                     </div>
                 </div>
+                <div id="am3-challenge" hidden>
+                    <label class="form-label" for="am3-answer" id="am3-prompt"></label>
+                    <input type="password" class="form-control" autocomplete="off" id="am3-answer" disabled>
+                </div>
+                <p class="alert alert-danger mt-3 mb-0" role="alert" id="am3-login-error" hidden></p>
             </div>
-            <div id="login-modal-footer" class="modal-footer mt-2">
-                <input type="hidden" id="action-login" name="action" value="login">
-                <button type="button" class="btn btn-secondary" onclick="doLogin()">Login</button>
-                <button type="button" class="btn btn-secondary" onclick="clearLogin()" data-bs-dismiss="modal">Cancel</button>
+            <div id="login-modal-footer" class="modal-footer">
+                <button type="submit" class="btn btn-primary" id="am3-login-submit">Login</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
             </div>
         </div>
         </form>
@@ -110,22 +150,23 @@
 <!-- End Login Modal -->
 
 <!-- Begin Logout Modal -->
-<div class="modal fade" id="logoutModal" tabindex="-1" aria-labelledby="logoutModalLabel"
-     aria-hidden="true" data-bs-backdrop="static" data-bs-target="#staticBackdrop">
+<div class="modal fade" id="logoutModal" tabindex="-1"
+     aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog">
-        <form id="logoutBox">
+        <form id="logoutBox" method="post">
         <div id="logout-modal-content" class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="logoutModalLabel">Logout</h5>
+                <h2 class="modal-title" id="logoutModalLabel" aria-live="polite">Logout</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div id="logout-modal-body" class="modal-body">
-                Do you want to logout?
-                <input type="hidden" id="action-logout" name="action" value="logout">
+                <p class="mb-0">Log out of this device or end all sessions and remembered logins for your account.</p>
+                <p class="alert alert-danger mt-3 mb-0" role="alert" id="am3-logout-error" hidden></p>
             </div>
             <div id="logout-modal-footer" class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="doLogout()">Logout</button>
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" onclick="clearLogout()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Logout</button>
+                <button type="submit" class="btn btn-outline-danger" id="am3-revoke-all">Log out all devices</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
             </div>
         </div>
         </form>
@@ -134,12 +175,12 @@
 <!-- End Logout Modal -->
 
 <!-- Begin Command Modal -->
-<div class="modal fade" id="commandModal" tabindex="-1" aria-labelledby="commandModalTitleBox"
-     aria-hidden="true" data-bs-backdrop="static" data-bs-target="#staticBackdrop">
-    <div class="modal-dialog modal-xl">
-        <div id="command-modal-content" class="modal-content modal-dialog-scrollable">
+<div class="modal fade" id="commandModal" tabindex="-1" role="dialog" aria-labelledby="commandModalTitleBox"
+     aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div id="command-modal-content" class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="commandModalTitleBox"></h5>
+                <h2 class="modal-title" id="commandModalTitleBox">Commands</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div id="command-modal-body" class="modal-body">
@@ -153,61 +194,67 @@
 
 
 <!-- Begin Main Page -->
-<div class="container-fluid">
-	<div class="row">
-		<nav id="sidebarMenu" class="col-md-3 col-lg-2 d-md-block bg-light sidebar collapse">
-			<div class="position-sticky pt-3 sidebar-sticky">
-				<div class="d-grid gap-2 col-9 mx-auto my-2">
-					<a id="nav-home-button" class="btn btn-secondary" role="button" href="#">
-						<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="align-text-bottom" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
-					Home
-					</a>
-				</div>
-				<div id="asl-node-navigation"></div>
-				<hr>
-				<div id="login-out-region"></div>
-                <hr>
-				<div class="text-center text-wrap">
-					<img src="img/asl-sidebar-logo.png" alt="asl-logo"><br>
-					<b>Allmon v3</b><br>
-					<span style="color:red">@@HEAD-DEVELOP@@</span>
-				</div>
-			</div>
-		</nav>
-
-		<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4">
+<div class="am3-layout">
+    <div id="sidebarMenu" class="offcanvas-lg offcanvas-start sidebar" tabindex="-1">
+        <div class="offcanvas-header">
+            <h2 id="am3-drawer-title" class="offcanvas-title">Navigation</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#sidebarMenu"
+                aria-label="Close navigation"></button>
+        </div>
+        <nav class="offcanvas-body sidebar-sticky" aria-label="Navigation">
+            <a id="nav-home-button" class="btn am3-nav-link am3-home" href="index.html">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>
+                </svg>
+                Home
+            </a>
+            <div id="asl-node-navigation"></div>
+        </nav>
+    </div>
+    <div class="am3-workspace">
+        <main id="am3-main" tabindex="-1">
 		<div id="asl-votermon-area"></div>
-		<div class="px-3 my-2">
-			<hr>
-			<div class="row d-flex align-items-center">
-				<div class="col-5"><p>RSSI values indicate relative strength. A range of
-					approximately 30 dB is represented in a range of 0 to 255. A
-					value of 0 is no received signal.</p>
-				</div>
-				<div class="col-5">
-                    <p><span class="bg-primary text-white px-1 voter-legend-label"><b>Blue bar</b></span> indicates a standard voter.<br>
-                    <span class="bg-success text-white px-1 voter-legend-label"><b>Green bar</b></span> indicates the elected voter.<br>
-                    <span class="bg-info text-white px-1 voter-legend-label"><b>Cyan bar</b></span> indicates a mixed voter.<br>
-                    <span class="bg-danger text-white px-1 voter-legend-label"><b>Red bar</b></span> indicates an inactive voter.<br>
-                    </p>
-				</div>
-			</div>
-		</div>
-		</div>
-		</main>
-		<footer class="col-md-9 ms-sm-auto col-lg-10 px-md-4 my-2 mx-3">
-			<hr>
-			<p>Copyright &copy; @@COPYDATE@@ AllStarLink<br>
-			Allmon3 is distributed under the terms of the <a href="https://raw.githubusercontent.com/AllStarLink/Allmon3/develop/LICENSE">AGPLv3</a></p>
-		</footer>
-	</div>
+		<p class="am3-voter-note">RSSI is relative signal strength. Values from 0 to 255 cover about 30 dB. Zero indicates no received signal.</p>
+        </main>
+        <footer class="am3-footer">
+            <span>Copyright &copy; 2023-2026 AllStarLink</span>
+            <a href="https://raw.githubusercontent.com/AllStarLink/Allmon3/develop/LICENSE">AGPLv3</a>
+            <span class="am3-version">1.99.3</span>
+        </footer>
+    </div>
 </div>
 <!-- End Main Page -->
 
-<script src="js/bootstrap.bundle.min.js?v=@@HEAD-DEVELOP@@" crossorigin="anonymous"></script>
-<script src="js/functions.js?v=@@HEAD-DEVELOP@@" crossorigin="anonymous"></script>
-<script src="js/commands.js?v=@@HEAD-DEVELOP@@" crossorigin="anonymous"></script>
-<script src="js/voter.js?v=@@HEAD-DEVELOP@@" crossorigin="anonymous"></script>
+<template id="cli-command-template">
+    <div id="cmd-exec-cmd">
+        <form id="command-modal-form" class="needs-validation" novalidate>
+            <div class="mb-3">
+                <label class="form-label" for="cmf-cmd-node-select">Command template</label>
+                <select id="cmf-cmd-node-select" name="cmf-cmd-node-select" class="form-select"
+                    aria-describedby="am3-cli-template-error" required>
+                    <option selected disabled value="">Choose a command</option>
+                    <option value="custom">Custom command</option>
+                </select>
+                <div id="am3-cli-template-error" class="invalid-feedback">Select a command template.</div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="cmf-cmd-node-cmd">Command</label>
+                <input id="cmf-cmd-node-cmd" type="text" class="form-control"
+                    aria-describedby="am3-cli-command-error" required>
+                <div id="am3-cli-command-error" class="invalid-feedback">Enter a command.</div>
+            </div>
+            <button id="cmd-exec-btn" type="submit" class="btn btn-primary">Execute</button>
+            <div id="cmd-exec-spinner" class="spinner-grow text-secondary d-none" role="status">
+                <span class="visually-hidden">Executing…</span>
+            </div>
+        </form>
+    </div>
+    <div id="cmd-output"></div>
+</template>
+
+<script src="js/bootstrap.bundle.min.js?v=1.99.3" crossorigin="anonymous"></script>
+<script type="module" src="js/app/voter.js?v=1.99.3&amp;build=@@FRONTEND-BUILD@@" crossorigin="anonymous"></script>
 </body>
 </html>
 

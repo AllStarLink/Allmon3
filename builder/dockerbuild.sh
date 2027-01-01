@@ -1,115 +1,43 @@
 #!/bin/bash
+set -euo pipefail
 
-set -e
-set -x
+source_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+release=bookworm
+output_dir="$(dirname "$source_dir")/_debs"
+engine=${DOCKER:-docker}
 
 while [[ $# -gt 0 ]]; do
   case $1 in
     -a|--architecture)
-      ARCH_ASK="$2"
-      shift
-      shift
+      if [[ ${2:-} != amd64 ]]; then
+        echo "The package build supports amd64 only" >&2
+        exit 1
+      fi
       ;;
-    -o|--operating-systems)
-      OPERATING_SYSTEMS="$2"
-      shift
-      shift
+    -o|--operating-system|--operating-systems)
+      release=${2:?Debian release required}
       ;;
-    --gh-rel)
-      GH_REL="$2"
-      shift
-      shift
+    -d|--output-dir)
+      output_dir=${2:?Output directory required}
       ;;
-	-r)
-      REPO_LEVEL="$2"
-      shift
-      shift
-      ;;
-	-*|--*|*)
-      echo "Unknown option $1"
-	  shift
-      shift
+    *)
+      echo "Unknown option $1" >&2
+      exit 1
       ;;
   esac
+  shift 2
 done
 
-if [ -z "$ARCH_ASK" ]
-then
-  ARCH="all"
-fi
-
-case $ARCH_ASK in
-	arm64)
-		ARCH=arm64v8
-		;;
-	armhf)
-		ARCH=arm32v7
-		;;
-	*)
-		ARCH=$ARCH_ASK
-		;;
+case $release in
+  bookworm|trixie) ;;
+  *) echo "Unsupported Debian release: $release" >&2; exit 1 ;;
 esac
 
-if [ -z "$OPERATING_SYSTEMS" ]
-then
-  OPERATING_SYSTEMS="bookworm"
-fi
-
-BRANCH=$(git rev-parse --abbrev-ref HEAD)
-
-if [ $BRANCH == "develop" ]; then
-  REPO_ENV="-devel"
-elif [ $BRANCH == "testing"]; then
-  REPO_ENV="-testing"
-else
-  REPO_ENV=""
-fi
-
-APTLY_REPO="asl3-${OPERATING_SYSTEMS}-${REPO_LEVEL}"
-
-## Need to clean this up to be more elegant
-echo "Architectures: $ARCH"
-echo "Targets: $TARGETS"
-echo "Operating Systems: $OPERATING_SYSTEMS"
-echo "Aptly Repo: ${APTLY_REPO}"
-echo "PWD: $(pwd)"
-echo "BS: ${BASH_SOURCE[0]}"
-DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
-echo "DIR: ${DIR}"
-PDIR=$(dirname $DIR)
-echo "PDIR: ${PDIR}"
-ALL_PKG_ROOT=$(dirname ${PDIR})
-echo "ALL_PKG_ROOT: ${ALL_PKG_ROOT}"
-echo "GH_REL: ${GH_REL}"
-
-
-D_TAG="$(echo "${GH_REPO_NAME}" | cut -d'/' -f2 | tr '[:upper:]' '[:lower:]').${OPERATING_SYSTEMS}.${ARCH}${REPO_ENV}"
-
-docker build -f $DIR/Dockerfile -t $D_TAG \
-	--build-arg ARCH="$ARCH" \
-	--build-arg OS="$OPERATING_SYSTEMS" \
-	--build-arg USER_ID=$(id -u) \
-	--build-arg GROUP_ID=$(id -g) \
-	$DIR
-
-docker run -v $ALL_PKG_ROOT:/build $D_TAG
-
-DEBIAN_FRONTEND=noninteractive apt-get -y install gh
-gh release upload -R ${GH_REPO_NAME} $GH_REL $ALL_PKG_ROOT/_debs/*.deb
-
-docker image rm --force $D_TAG
-
-APTLY_USER="${APTLY_API_USER}:${APTLY_API_PASS}"
-
-find $ALL_PKG_ROOT/_debs/*.deb -name "*.deb" | \
-	xargs -I {} -d '\n' curl --fail --user ${APTLY_USER} \
-	-X POST -F 'file=@"{}"' \
-	 https://repo-admin.allstarlink.org/api/files/${APTLY_REPO}-${OPERATING_SYSTEMS}
-
-curl --fail --user ${APTLY_USER} -X POST \
-	https://repo-admin.allstarlink.org/api/repos/${APTLY_REPO}/file/${APTLY_REPO}-${OPERATING_SYSTEMS}
-
-curl --fail --user ${APTLY_USER} -X PUT -H "content-Type: application/json" \
-	--data "{\"Signing\": {\"Batch\": true, \"Passphrase\": \"${APTLY_GPG_PASSPHRASE}\"}}" \
-	"https://repo-admin.allstarlink.org/api/publish/:./${OPERATING_SYSTEMS}"
-
+mkdir -p "$output_dir"
+output_dir=$(cd "$output_dir" && pwd)
+image="allmon3-builder.$release.amd64"
+"$engine" build --platform linux/amd64 -f "$source_dir/builder/Dockerfile" -t "$image" \
+  --build-arg ARCH=amd64 --build-arg OS="$release" \
+  "$source_dir/builder"
+"$engine" run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
+  -v "$source_dir:/source:ro" -v "$output_dir:/packages" "$image"

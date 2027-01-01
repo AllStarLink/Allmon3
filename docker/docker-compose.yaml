@@ -10,4 +10,8 @@ services:
     volumes:
       - "./allmon3.ini:/etc/allmon3/allmon3.ini"
       - "./users:/etc/allmon3/users"
+      - "allmon3-state:/var/lib/allmon3"
+
+volumes:
+  allmon3-state:
 

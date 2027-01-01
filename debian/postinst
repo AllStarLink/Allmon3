@@ -32,9 +32,9 @@ do_configure() {
 
 	## Apache Management
 	if [ -e /usr/share/apache2/apache2-maintscript-helper ]; then
-		apache2_invoke enmod proxy_http || exit $?
-		apache2_invoke enmod proxy_wstunnel || exit $?
-		apache2_invoke enmod rewrite || exit $?
+		# A graceful reload loads these modules without repeated service stops.
+		apache2_invoke enmod headers reload || exit $?
+		apache2_invoke enmod proxy_http reload || exit $?
 		apache2_invoke enconf allmon3 || exit $?
 	fi
 
@@ -49,10 +49,9 @@ do_configure() {
 		allmon3-passwd --password ${randp} ${amuser}
 		echo ${randp} > /etc/allmon3/random-password.txt
 	done
-	test -f /etc/allmon3/random-password.txt && \
+	if [ -f /etc/allmon3/random-password.txt ]; then
 		chmod 600 /etc/allmon3/random-password.txt
-
-	deb-systemd-invoke restart allmon3.service >/dev/null || true
+	fi
 }
 
 case "$1" in

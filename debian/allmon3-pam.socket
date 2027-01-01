@@ -1,0 +1,15 @@
+[Unit]
+Description=Allmon3 PAM helper socket
+
+[Socket]
+ListenStream=/run/allmon3-pam/auth.sock
+SocketUser=root
+SocketGroup=allmon3
+SocketMode=0660
+DirectoryMode=0755
+Accept=yes
+MaxConnections=32
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # allmon3-passwd - Password manager for Allmon3
 #
-# Copyright(C) @@COPYDATE@@ AllStarLink
+# Copyright(C) 2023-2026 AllStarLink
 # Allmon3 and all components are Licensed under the AGPLv3
 # see https://raw.githubusercontent.com/AllStarLink/Allmon3/develop/LICENSE
 #
@@ -12,10 +12,14 @@ import csv
 import logging
 import os
 import sys
+import tempfile
 
 from getpass import GetPassWarning, getpass
+from pathlib import Path
 
-_BUILD_ID = "@@HEAD-DEVELOP@@"
+from asl_allmon.security import USER
+
+_BUILD_ID = "1.99.3"
 
 def get_user_index(lst, k, v):
     for i, dic in enumerate(lst):
@@ -33,6 +37,8 @@ ap.add_argument("--password", help="use this rather than gather password interac
 ap.add_argument("--version", help="get the version of the software", action="version",
     version='%(prog)s {}'.format(_BUILD_ID))
 args = ap.parse_args()
+if not args.delete and (args.user == "user" or not USER.fullmatch(args.user)):
+    ap.error("invalid local username")
 
 log = logging.getLogger("allmon3-passwd")
 lh = logging.StreamHandler()
@@ -72,22 +78,18 @@ with open(user_filename, newline="") as user_file:
             log.warning(f"{user_filename} missing \"user|pass\" header; it will be restored")
         userdb.append({ "user" : row[0] , "pass" : row[1] })
 
-log.debug("userdb:")
-log.debug(userdb)
-
 if args.delete:
-    to_delete = -1;
+    to_delete = -1
     for i in range(0, len(userdb)):
         u = userdb[i]
-        log.debug("considering {}".format(u))
         if(u["user"] == args.user):
             to_delete = i
-            log.debug("marking for delete element {}: {}".format(to_delete,userdb[i]))
 
     if to_delete > -1:
         del userdb[to_delete]
     else:
-        log.error("No user {} in file".format(args.user))
+        log.error("No user %s in file", args.user)
+        sys.exit(1)
 
 else:
     if not args.password:
@@ -112,8 +114,27 @@ else:
         idx = get_user_index(userdb, "user", args.user)
         userdb[idx] = { "user" : args.user , "pass" : hash_pass }
 
-with open(user_filename, "w", newline="") as user_file:
-    user_writer = csv.DictWriter(user_file, fieldnames = userfields, delimiter="|")
-    user_writer.writeheader()
-    user_writer.writerows(userdb)
-
+# Replace the database in one operation so the daemon never verifies a
+# partially written account file.
+path = Path(user_filename).resolve()
+previous = path.stat()
+replacement = None
+try:
+    with tempfile.NamedTemporaryFile(mode="w", newline="", dir=path.parent, delete=False) as user_file:
+        replacement = Path(user_file.name)
+        user_writer = csv.DictWriter(user_file, fieldnames=userfields, delimiter="|")
+        user_writer.writeheader()
+        user_writer.writerows(userdb)
+        info = os.fstat(user_file.fileno())
+        if (info.st_uid, info.st_gid) != (previous.st_uid, previous.st_gid):
+            os.fchown(user_file.fileno(), previous.st_uid, previous.st_gid)
+        os.fchmod(user_file.fileno(), previous.st_mode & 0o777)
+        user_file.flush()
+        os.fsync(user_file.fileno())
+    replacement.replace(path)
+except OSError as exc:
+    log.error("Unable to replace %s: %s", user_filename, exc)
+    sys.exit(1)
+finally:
+    if replacement is not None:
+        replacement.unlink(missing_ok=True)

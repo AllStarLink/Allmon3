@@ -1,4 +1,4 @@
-% allmon3-status-client(1) allmon3-status-client @@HEAD-DEVELOP@@
+% allmon3-status-client(1) allmon3-status-client 1.99.3
 % Jason McCormick
 % May 2023
 

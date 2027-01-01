@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 #
-# Copyright(C) @@COPYDATE@@ AllStarLink
+# Copyright(C) 2023-2026 AllStarLink
 # Allmon3 and all components are Licensed under the AGPLv3
 # see https://raw.githubusercontent.com/AllStarLink/Allmon3/develop/LICENSE
 #
@@ -10,7 +10,7 @@ import logging
 import re
 import sys
 
-_BUILD_ID = "@@HEAD-DEVELOP@@"
+_BUILD_ID = "1.99.3"
 log = logging.getLogger(__name__)
 
 class WebConfigs:
@@ -63,12 +63,23 @@ class WebConfigs:
             self.ws_port_start = 16700
         log.info("Allmon3 websockets starting port is %s", self.ws_port_start)
 
-        if "WS_BIND_ADDR" in config["web"]:
-            self.ws_bind_addr = str(config["web"]["WS_BIND_ADDR"])
-            log.info("Binding services to %s", self.ws_bind_addr)
-        else:
-            self.ws_bind_addr = None
-            log.info("Binding sevices to all addresses")
+        self.ws_bind_addr = "127.0.0.1"
+
+        web = config["web"]
+        self.master_bind_addr = "127.0.0.1"
+        self.public_origin = web.get("PUBLIC_ORIGIN", "").strip()
+        self.base_path = web.get("BASE_PATH", "/allmon3/").strip()
+        self.trusted_proxies = web.get("TRUSTED_PROXIES", "127.0.0.1,::1").strip()
+        self.auth_provider = web.get("AUTH_PROVIDER", "local").strip().lower()
+        if self.auth_provider not in ("local", "pam", "both"):
+            raise WebConfigsException("AUTH_PROVIDER must be local, pam or both")
+        self.allow_local_http = web.getboolean("ALLOW_LOCAL_HTTP", True)
+        self.remember_login = web.getboolean("REMEMBER_LOGIN", True)
+        self.remember_days = web.getint("REMEMBER_DAYS", 30)
+        self.session_idle = web.getint("SESSION_IDLE_MINUTES", 30) * 60
+        self.session_max = web.getint("SESSION_MAX_HOURS", 8) * 3600
+        if min(self.remember_days, self.session_idle, self.session_max) < 1:
+            raise WebConfigsException("Remembered login and session durations must be positive")
 
         try:
             self.commands = dict()

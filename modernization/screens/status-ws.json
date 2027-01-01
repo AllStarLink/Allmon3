@@ -1,0 +1,108 @@
+{
+  "/ws/16700": [
+    {
+      "delayMs": 0,
+      "payload": {
+        "1999": {
+          "DESC": "Example County Repeater",
+          "UPTIME": 372803,
+          "RXKEYED": false,
+          "TXKEYED": false,
+          "TXEKEYED": false,
+          "CONNKEYED": false,
+          "CONNKEYEDNODE": "",
+          "CONNS": {
+            "2001": {
+              "DESC": "Hilltop Hub",
+              "SSK": 10,
+              "SSU": 0,
+              "CTIME": "01:15:03",
+              "DIR": "IN",
+              "CSTATE": "ESTABLISHED",
+              "MODE": "Transceive"
+            },
+            "2002": {
+              "DESC": "River Valley Repeater",
+              "SSK": 20,
+              "SSU": 26,
+              "CTIME": "00:42:18",
+              "DIR": "OUT",
+              "CSTATE": "ESTABLISHED",
+              "MODE": "Transceive"
+            },
+            "2003": {
+              "DESC": "East Ridge Monitor",
+              "SSK": -1,
+              "SSU": -1,
+              "CTIME": "00:08:14",
+              "DIR": "OUT",
+              "CSTATE": "ESTABLISHED",
+              "MODE": "Monitor"
+            },
+            "2004": {
+              "DESC": "Township Backup Link",
+              "SSK": -1,
+              "SSU": -1,
+              "CTIME": "00:00:02",
+              "DIR": "OUT",
+              "CSTATE": "CONNECTING",
+              "MODE": "Connecting"
+            }
+          }
+        }
+      }
+    },
+    {
+      "delayMs": 150,
+      "payload": {
+        "1999": {
+          "DESC": "Example County Repeater",
+          "UPTIME": 372803,
+          "RXKEYED": false,
+          "TXKEYED": true,
+          "TXEKEYED": true,
+          "CONNKEYED": true,
+          "CONNKEYEDNODE": "2001",
+          "CONNS": {
+            "2001": {
+              "DESC": "Hilltop Hub",
+              "SSK": 10,
+              "SSU": 0,
+              "CTIME": "01:15:03",
+              "DIR": "IN",
+              "CSTATE": "ESTABLISHED",
+              "MODE": "Transceive"
+            },
+            "2002": {
+              "DESC": "River Valley Repeater",
+              "SSK": 20,
+              "SSU": 26,
+              "CTIME": "00:42:18",
+              "DIR": "OUT",
+              "CSTATE": "ESTABLISHED",
+              "MODE": "Transceive"
+            },
+            "2003": {
+              "DESC": "East Ridge Monitor",
+              "SSK": -1,
+              "SSU": -1,
+              "CTIME": "00:08:14",
+              "DIR": "OUT",
+              "CSTATE": "ESTABLISHED",
+              "MODE": "Monitor"
+            },
+            "2004": {
+              "DESC": "Township Backup Link",
+              "SSK": -1,
+              "SSU": -1,
+              "CTIME": "00:00:02",
+              "DIR": "OUT",
+              "CSTATE": "CONNECTING",
+              "MODE": "Connecting"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-% allmon3-voter-client(1) allmon3-voter-client @@HEAD-DEVELOP@@
+% allmon3-voter-client(1) allmon3-voter-client 1.99.3
 % Jason McCormick
 % May 2023
 
@@ -8,8 +8,7 @@ allmon3-voter-client - Monitor the output of an allmon3 voter websocket
 # SYNOPSIS
 usage: allmon3-voter-client [-h] host port
 
-Simple client to see that an allmon3 instance broadcasts voter status
-from the specified websocket port
+Print Allmon3 voter v1 JSON snapshots from the specified WebSocket port
 
 positional arguments:
 
@@ -26,8 +25,13 @@ optional arguments:
 
 # DESCRIPTION
 **allmon3-voter-client** listens to the voter websocket of a running
-allmon3 and prints all the voter status messages it broadcasts.
-Terminate with ^c.
+allmon3 and prints one full JSON snapshot per line. Each snapshot
+has a version, a node number, a state, and the current list of receiver
+clients. The states are **ok**, **empty**, **reconnecting**, and **error**.
+
+The client requires the **allmon3.voter.v1** WebSocket subprotocol.
+Use a server and a voter client that both support voter v1.
+Terminate with Ctrl+C.
 
 The websocket ports are logged when allmon3 starts.
 

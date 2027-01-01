@@ -1,0 +1,52 @@
+{
+  "/master/auth/check": {
+    "SECURITY": "No Session"
+  },
+  "/master/node/listall": {
+    "SUCCESS": [
+      1999
+    ]
+  },
+  "/master/node/1999/config": {
+    "SUCCESS": {
+      "statport": 16700,
+      "cmdport": 16701,
+      "iframepre": null,
+      "iframepost": null
+    }
+  },
+  "/master/node/1999/voter": {
+    "SUCCESS": {
+      "voterport": 16702,
+      "votertitle": "Receiver Voting"
+    }
+  },
+  "/master/ui/custom/html": {
+    "SUCCESS": {
+      "HEADER_TITLE": "Allmon3 Monitoring Dashboard",
+      "HEADER_LOGO": "",
+      "HOME_BUTTON_URL": "index.html",
+      "CONFIG_MENU_SINGLE_TARGET": "_self"
+    }
+  },
+  "/master/ui/custom/menu": {
+    "SUCCESS": [
+      {
+        "Monitoring": [
+          {
+            "type": "menu"
+          },
+          {
+            "Node 1999": "1999"
+          },
+          {
+            "Receiver Voting": "voter.html#1999"
+          }
+        ]
+      }
+    ]
+  },
+  "/master/ui/custom/overrides": {
+    "SUCCESS": {}
+  }
+}

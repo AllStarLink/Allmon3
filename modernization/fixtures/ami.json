@@ -1,0 +1,13 @@
+{
+  "node": 1999,
+  "xstat": "Response: Success\r\nConn: 2001 192.0.2.1 0 OUT 00:03:20 ESTABLISHED\r\nConn: 2002 192.0.2.2 1 IN 00:01:03 ESTABLISHED\r\nLinkedNodes: T2001,R2002\r\nVar: RPT_TXKEYED=1\r\nVar: RPT_TXEKEYED=1\r\nVar: RPT_RXKEYED=0\r\n\r\n",
+  "rptstat": "Response: Success\r\nRptUptime: 27:01:02\r\n\r\n",
+  "sawstat": "Response: Success\r\nConn: 2001 1 3 20\r\nConn: 2002 0 80 65\r\n\r\n",
+  "voters": {
+    "winner": "Response: Success\r\nNode: 1999\r\nVoted: Hill\r\nClient: Hill\r\nIP: 192.0.2.3:667\r\nRSSI: 255\r\nClient: Local Mix\r\nRSSI: 82\r\nClient: East Inactive\r\nRSSI: 0\r\n\r\n",
+    "mix-only": "Response: Success\r\nNode: 1999\r\nClient: Site A Mix\r\nRSSI: 151\r\n\r\n",
+    "master": "Response: Success\r\nNode: 1999\r\nVoted: Hill\r\nClient: Hill Master ActiveMaster\r\nRSSI: 200\r\n\r\n",
+    "empty": "Response: Success\r\nNode: 1999\r\n\r\n",
+    "malformed": "Response: Success\r\nNode: 1999\r\nClient: East\r\nRSSI: unknown\r\n\r\n"
+  }
+}

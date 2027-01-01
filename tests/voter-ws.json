@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "node": 1999,
+  "state": "ok",
+  "clients": [
+    {"id": "North Hill", "label": "North Hill", "rssi": 255, "voted": true, "mix": false, "inactive": false},
+    {"id": "South Valley Mix", "label": "South Valley", "rssi": 82, "voted": false, "mix": true, "inactive": false},
+    {"id": "East Ridge", "label": "East Ridge", "rssi": 254, "voted": false, "mix": false, "inactive": false},
+    {"id": "Remote Test Inactive", "label": "Remote Test", "rssi": 0, "voted": false, "mix": false, "inactive": true}
+  ]
+}

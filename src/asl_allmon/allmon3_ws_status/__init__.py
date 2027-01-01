@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # almon3.py - Monitor ASL Asterisk server for events
 #
-# Copyright(C) @@COPYDATE@@ AllStarLink
+# Copyright(C) 2023-2026 AllStarLink
 # Allmon3 and all components are Licensed under the AGPLv3
 # see https://raw.githubusercontent.com/AllStarLink/Allmon3/develop/LICENSE
 #
@@ -14,7 +14,7 @@ from websockets.legacy.server import serve
 from .. import ami_conn, ami_parser, ws_broadcaster
 
 
-__BUILD_ID = "@@HEAD-DEVELOP@@"
+__BUILD_ID = "1.99.3"
 log = logging.getLogger(__name__)
 
 class NodeStatusWS:
@@ -52,7 +52,7 @@ class NodeStatusWS:
                         last_socket_send = time.monotonic()
                         for c_node in self.node_config.node_mon_list:
                             log.debug("broadcasting %s", c_node)
-                            await parser.parse_xstat(c_node, self.nodedb.node_database, self.node_config.node_mon_list)
+                            await parser.parse_xstat(c_node, self.nodedb, self.node_config.node_mon_list)
                             await parser.parse_saw_stat(c_node, self.node_config.node_mon_list)
                             message = json.dumps(self.node_config.node_mon_list[c_node])
                             self.bcast_ws.publish(f"{{ \"{c_node}\" : {message} }}", key=c_node)
@@ -110,7 +110,7 @@ class NodeStatusWS:
         try:
             async with serve(
                 self.handler,
-                host=self.web_config.ws_bind_addr,
+                host="127.0.0.1",
                 port=port,
                 **ws_broadcaster.SERVER_OPTIONS,
             ):
