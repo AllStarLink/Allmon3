@@ -21,6 +21,9 @@ class NodeCmdWS:
     """ Node command WS client """
 
     __MAX_MSG_LEN = 256
+    MAX_ACTIVE = 4
+    MAX_ACTIVE_GLOBAL = 32
+    active_global = 0
     RECEIVE_TIMEOUT = 5
     COMMAND_TIMEOUT = 25
     SEND_TIMEOUT = 10
@@ -30,11 +33,26 @@ class NodeCmdWS:
         self.node_id = node
         self.node_config = node_config
         self.web_config = web_config
+        self.active = 0
 
     async def authorize(self, path, headers):
         return transport.authorize_command(self.node_config, path, headers)
 
     async def handler(self, websocket):
+        # Admission belongs to the worker that owns the AMI operation. Closing
+        # the HTTP connection must not release a still-running command's slot.
+        if self.active >= self.MAX_ACTIVE or NodeCmdWS.active_global >= self.MAX_ACTIVE_GLOBAL:
+            await self.__send_response(websocket, "ERR: Command capacity exhausted")
+            return
+        self.active += 1
+        NodeCmdWS.active_global += 1
+        try:
+            await self._handle_admitted(websocket)
+        finally:
+            self.active -= 1
+            NodeCmdWS.active_global -= 1
+
+    async def _handle_admitted(self, websocket):
         try:
             async with asyncio.timeout(self.RECEIVE_TIMEOUT):
                 message = await websocket.recv()

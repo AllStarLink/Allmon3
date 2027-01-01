@@ -58,6 +58,10 @@ class ServerWS:
             async with asyncio.timeout(self.HTTP_FLUSH_TIMEOUT):
                 await response.prepare(request)
                 await response.write_eof()
+        except ConnectionResetError:
+            # BOOKWORM_COMPAT (Debian 12): aiohttp 3.8 continues disconnected
+            # handlers. Recheck reset handling with cancellation always enabled.
+            pass
         except TimeoutError:
             log.warning("Timed out flushing %s response", request.path)
             if request.transport is not None:
@@ -80,7 +84,7 @@ class ServerWS:
 
     async def __proc_node(self, request):
         try:
-            c = request.url.path.split("/")
+            c = request.path.split("/")
             r_txt = None
             if c[2] == "listall":
                 r_txt = self.__proc_node_listall()
@@ -146,7 +150,7 @@ class ServerWS:
 
     async def __proc_ui(self, request):
         try:
-            c = request.url.path.split("/")
+            c = request.path.split("/")
             r_txt = None
             if c[2] == "custom":
                 if c[3] == "html":
@@ -195,11 +199,18 @@ class ServerWS:
     async def __proc_cmd(self, request):
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.COMMAND_TIMEOUT
+        ctx = self.auth.context(request, mutate=True)
+        if isinstance(ctx, web.Response):
+            ctx.force_close()
+            return ctx
+        if ctx.session is None:
+            response = error(401, "session_expired", "Sign in required")
+            response.force_close()
+            return response
         if self.pending_commands >= self.MAX_PENDING_COMMANDS:
             return error(429, "throttled", "Too many commands")
         self.pending_commands += 1
         reservation = None
-        ctx = None
         node = None
         category = "unknown"
         outcome = "denied"
@@ -207,9 +218,10 @@ class ServerWS:
         reading_request = True
         try:
             async with asyncio.timeout_at(deadline):
-                ctx = self.auth.context(request, mutate=True)
-                if isinstance(ctx, web.Response):
-                    return ctx
+                rejection = await self.auth.authorize(ctx)
+                if rejection is not None:
+                    rejection.force_close()
+                    return rejection
                 req = await scalar_form(request)
                 reading_request = False
                 if set(req) != {"node", "cmd"} or not re.fullmatch(r"[1-9][0-9]{0,9}", req["node"]):
@@ -396,7 +408,8 @@ class ServerWS:
             ("/auth/revoke-all", self.auth.revoke_all),
         ):
             self.httpserver.router.add_post(path, self.__mutation_handler(action))
-        # Debian 12's aiohttp predates handler cancellation on disconnect.
+        # BOOKWORM_COMPAT (Debian 12): after dropping aiohttp 3.8, pass
+        # handler_cancellation=True directly to AppRunner and remove inspect.
         options = {}
         if "handler_cancellation" in inspect.signature(web.Server).parameters:
             options["handler_cancellation"] = True

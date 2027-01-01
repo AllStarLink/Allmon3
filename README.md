@@ -457,7 +457,11 @@ unknown command forms require an unrestricted account.
 The monitor gateway admits up to 256 connections globally and 32 per client IP,
 including connections being established. Command requests are limited to 32
 globally, with four active commands per account and per Asterisk node connection.
-Requests beyond these limits receive HTTP 429.
+Requests beyond the HTTP limits receive HTTP 429. Anonymous command requests
+are rejected before reading their bodies. Internal command workers separately
+enforce four active operations per listener and 32 globally. Their reservations
+remain held through AMI cleanup even when the HTTP caller disconnects, and
+excess backend work is rejected without opening an AMI connection.
 
 The dashboard CSP permits same-origin scripts and frames, blocks embedded
 objects and base URL changes, and disallows inline scripts. Custom plugin pages

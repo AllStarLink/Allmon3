@@ -83,6 +83,76 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.server.command_users, {})
         self.assertEqual(self.server.command_nodes, {})
 
+    async def test_anonymous_slow_bodies_do_not_take_capacity(self):
+        from dataclasses import replace
+        context = self.server.auth.context(self.request, mutate=True)
+        with patch.object(self.server.auth, "context", return_value=replace(context, session=None)):
+            self.form.side_effect = stall
+            responses = await asyncio.wait_for(asyncio.gather(*(
+                self.server._ServerWS__proc_cmd(self.request) for _ in range(40)
+            )), 1)
+        self.assertTrue(all(response.status == 401 for response in responses))
+        self.form.assert_not_awaited()
+        self.assertEqual(self.server.pending_commands, 0)
+        self.form.side_effect = None
+        await self.test_one_message_and_close()
+
+    async def test_concurrent_http_saturation_and_disconnect(self):
+        entered = asyncio.Event()
+        async def blocked_form(request):
+            entered.set()
+            await asyncio.Future()
+        self.form.side_effect = blocked_form
+        self.server.MAX_PENDING_COMMANDS = 2
+        tasks = [asyncio.create_task(self.server._ServerWS__proc_cmd(self.request)) for _ in range(2)]
+        try:
+            await asyncio.wait_for(entered.wait(), 1)
+            await asyncio.sleep(0)
+            self.assertEqual(self.server.pending_commands, 2)
+            response = await self.server._ServerWS__proc_cmd(self.request)
+            self.assertEqual(response.status, 429)
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self.assertEqual(self.server.pending_commands, 0)
+        self.form.side_effect = None
+        await self.test_one_message_and_close()
+
+    async def test_backend_disconnect_keeps_capacity_until_completion(self):
+        from websockets.legacy.server import serve
+        from websockets.legacy.client import connect
+        node = NodeCmdWS(1000, self.config, None)
+        node.MAX_ACTIVE = 1
+        entered, release = asyncio.Event(), asyncio.Event()
+        async def command(message):
+            entered.set()
+            await release.wait()
+            return "T0s="
+        with patch.object(node, "_NodeCmdWS__run_command", side_effect=command):
+            async with serve(node.handler, "127.0.0.1", 0) as listener:
+                url = f"ws://127.0.0.1:{listener.sockets[0].getsockname()[1]}"
+                try:
+                    async with connect(url) as client:
+                        await client.send("rpt stats 1000")
+                        await asyncio.wait_for(entered.wait(), 1)
+                    # The real socket has disconnected while backend work remains.
+                    self.assertEqual(node.active, 1)
+                    async def rejected():
+                        async with connect(url) as client:
+                            self.assertEqual(await client.recv(), "ERR: Command capacity exhausted")
+                    await asyncio.gather(*(rejected() for _ in range(8)))
+                    self.assertEqual(node.active, 1)
+                finally:
+                    release.set()
+                async with asyncio.timeout(2):
+                    while node.active:
+                        await asyncio.sleep(0.01)
+                async with connect(url) as client:
+                    await client.send("rpt stats 1000")
+                    self.assertEqual(await client.recv(), "T0s=")
+        self.assertEqual(NodeCmdWS.active_global, 0)
+
     async def test_one_message_and_close(self):
         socket = AsyncMock()
         socket.recv.return_value = "T0s="

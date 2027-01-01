@@ -12,7 +12,8 @@ export function element<K extends keyof HTMLElementTagNameMap>(
 }
 
 export function placeBefore(parent: HTMLElement, child: Element, next: Element | null): void {
-    // Bookworm's TypeScript 4.8 DOM declarations predate moveBefore.
+    // BOOKWORM_COMPAT (Debian 12): remove the local type assertion once the
+    // minimum compiler supports property narrowing. Keep the browser fallback.
     const container = parent as HTMLElement & { moveBefore?: (node: Node, before: Node | null) => void };
     if (child.parentNode === parent && typeof container.moveBefore === "function") {
         container.moveBefore(child, next);

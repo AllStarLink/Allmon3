@@ -12,13 +12,22 @@ from aiohttp import WSMsgType, web
 from websockets.exceptions import WebSocketException
 from websockets.legacy.client import connect
 
-MONITOR_CONFIG = web.AppKey("monitor_config")
-MONITOR_SOCKETS = web.AppKey("monitor_sockets", set)
+
+# BOOKWORM_COMPAT (Debian 12, aiohttp 3.8): replace _app_key calls with
+# web.AppKey and remove this helper when Bookworm support ends.
+def _app_key(name, value_type=object):
+    if hasattr(web, "AppKey"):
+        return web.AppKey(name, value_type)
+    return name
+
+
+MONITOR_CONFIG = _app_key("monitor_config")
+MONITOR_SOCKETS = _app_key("monitor_sockets", set)
 COMMAND_HEADER = "Authorization"
 COMMAND_LOG = logging.getLogger(__name__ + ".command_socket")
 # The WebSocket library's debug trace includes headers and message contents.
 COMMAND_LOG.setLevel(logging.WARNING)
-MONITOR_ADMISSIONS = web.AppKey("monitor_admissions", dict)
+MONITOR_ADMISSIONS = _app_key("monitor_admissions", dict)
 MAX_MONITORS = 256
 MAX_MONITORS_PER_IP = 32
 MONITOR_LIMIT = 1_000_000
