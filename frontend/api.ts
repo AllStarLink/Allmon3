@@ -48,7 +48,12 @@ export async function getJSON(path: string, signal?: AbortSignal): Promise<unkno
 }
 
 export function postForm(path: string, body: URLSearchParams, csrf: string): Promise<Record<string, unknown>> {
-    return requestJSON(path, { method: "POST", body, cache: "no-store", headers: { "X-CSRF-Token": csrf } });
+    // Firefox sends Origin: null under the site's no-referrer policy.
+    // Keep the origin for server validation without sending the page path.
+    return requestJSON(path, {
+        method: "POST", body, cache: "no-store", referrerPolicy: "strict-origin",
+        headers: { "X-CSRF-Token": csrf },
+    });
 }
 
 export async function checkSession(): Promise<Record<string, unknown> | undefined> {

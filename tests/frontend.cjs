@@ -53,6 +53,10 @@ async function installRoutes(context, mount, problems, scenario) {
         if (pathname === "/master/auth/check" && method === "GET") {
             return route.fulfill({ json: auth() });
         }
+        if (method === "POST" && request.headers().origin !== new URL(request.url()).origin) {
+            problems.push(`Missing or unexpected Origin for ${pathname}`);
+            return route.fulfill({ status: 403 });
+        }
         if (method === "POST" && request.headers()["x-csrf-token"] !== csrf()) {
             problems.push(`Missing or unexpected CSRF token for ${pathname}`);
             return route.fulfill({ status: 403, json: { code: "csrf_invalid" } });
@@ -183,7 +187,7 @@ async function installRoutes(context, mount, problems, scenario) {
             : path.resolve(web, relative);
         if (method === "GET" && (asset.startsWith(web + path.sep) || pathname === "/css/custom.css")
             && fs.existsSync(asset) && fs.statSync(asset).isFile()) {
-            return route.fulfill({ path: asset });
+            return route.fulfill({ path: asset, headers: { "Referrer-Policy": "no-referrer" } });
         }
         problems.push(`Unexpected ${method} ${request.url()}`);
         return route.fulfill({ status: 404 });
