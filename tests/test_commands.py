@@ -221,6 +221,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(self.session_id, self.auth.session_db)
 
     def test_session_check_and_cleanup(self):
+        self.auth.destroy_session(self.session_id)
         with patch("asl_allmon.security.time.monotonic", return_value=100):
             session = self.auth.create_session("operator", "local", False, "hash")
         with patch("asl_allmon.security.time.monotonic", return_value=100 + 15 * 60):

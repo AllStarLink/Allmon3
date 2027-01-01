@@ -66,6 +66,7 @@ jobs:
     name: Build ${{ matrix.os }}/${{ matrix.arch }}
     needs: check
     strategy:
+      fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.check.outputs.os) }}
         arch: [amd64]
