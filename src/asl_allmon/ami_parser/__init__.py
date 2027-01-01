@@ -198,10 +198,9 @@ class AMIParser:
                 node_conns[nname].update( { "IP" : nip , "DIR" : ndir , "CTIME" : nctime ,
                     "CSTATE" : ncstate , "PTT" : False, "SSK" : -1, "SSU" : -1, "MODE" : "UNSET"} )
 
-                # If nname is in the downloaded database, set it and move on
-                if nname in node_database:
-                    node_conns[nname]["DESC"] = "{0} {1} {2}".format(node_database[nname]['CALL'],
-                        node_database[nname]['DESC'], node_database[nname]['LOC']).strip()
+                description = node_database.description(nname)
+                if description is not None:
+                    node_conns[nname]["DESC"] = description
 
                 # Connections of 3nnnnnn are Echolink
                 elif re.match(r'^3[0-9]{6}$', nname):
@@ -256,6 +255,10 @@ class AMIParser:
         else:
             log.debug("processed %s connections", conn_count)
 
+        description = node_database.description(str(curr_node))
+        if description is None:
+            description = "Private" if int(curr_node) < 2000 else "Unavailable"
+        node_mon_list[curr_node]["DESC"] = description
         node_mon_list[curr_node]["CONNS"] = node_conns
 
         node_mon_list[curr_node]["UPTIME"] = await self.get_node_uptime()

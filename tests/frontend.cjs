@@ -501,6 +501,15 @@ async function checkViewport(browser, mount, width) {
         await dashboard.getByText("Hilltop Hub", { exact: true }).waitFor();
         assert.equal(await dashboard.locator("tbody tr:visible").count(), 4);
         await page.locator("body.logged-out").waitFor();
+        const lookup = structuredClone(frames.at(-1).payload);
+        for (const description of ["Resolving...", "Temporarily cannot resolve", "Resolving...", "Hilltop Hub"]) {
+            lookup["1999"].CONNS["2001"].DESC = description;
+            scenario.statusSocket.send(JSON.stringify(lookup));
+            await dashboard.locator("tbody").getByText(description, { exact: true }).waitFor();
+            await dashboard.getByText("Transmit - Network Source").waitFor();
+            assert.equal(await dashboard.locator("tbody tr:visible").count(), 4);
+            await checkWidth(page, `${mount}phonebook ${description} ${width}`);
+        }
         await checkWidth(page, `${mount}dashboard ${width}`);
         await save(page, "dashboard", mount, width);
         await expectTheme(page, "light");

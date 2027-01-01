@@ -116,6 +116,7 @@ def read_configuration(previous=None):
 
 
 async def serve_configuration(nodes, config, auth, database):
+    database.configure(config.node_overrides)
     async with asyncio.TaskGroup() as tasks:
         for node, details in nodes.nodes.items():
             tasks.create_task(allmon3_ws_status.NodeStatusWS(node, details, database, config).main())
@@ -123,7 +124,7 @@ async def serve_configuration(nodes, config, auth, database):
             for voter in details.voterports:
                 tasks.create_task(allmon3_ws_voter.NodeVoterWS(voter, details, config).main())
         tasks.create_task(allmon3_server.ServerWS(config, nodes, auth).main())
-        tasks.create_task(database.db_updater(nodes, config.node_overrides))
+        tasks.create_task(database.db_updater())
 
 
 async def main():

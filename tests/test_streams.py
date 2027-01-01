@@ -245,7 +245,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             pollinterval=0, vpollinterval=0, node_mon_list={1000: {"ME": 1000}},
         )
         web_config = SimpleNamespace(ws_bind_addr="127.0.0.1")
-        database = SimpleNamespace(node_database={})
+        database = SimpleNamespace(description=lambda name: None)
         return (
             (allmon3_ws_status, allmon3_ws_status.NodeStatusWS(1000, config, database, web_config)),
             (allmon3_ws_voter, allmon3_ws_voter.NodeVoterWS(1000, config, web_config)),

@@ -283,8 +283,17 @@ customizations for the Allmon3 site. The *syscmds* section defines
 the templates in the "system commands" menu. Add or remove as
 desired. The token `@` will be expanded into the selected node
 on which to execute the command. The *node-overrides* section
-can be used to override information from the ASL database. The *voter-titles*
+can be used to override information from the ASL phonebook. The *voter-titles*
 section is used to set display names for voters.
+
+When a dashboard is open, Allmon3 sends monitored and connected public node
+numbers to `https://api.allstarlink.org/v1/directory/phonebook` in batches of
+up to 100. Local overrides, private nodes and EchoLink connections skip this
+lookup. All dashboards share a 60-minute in-memory cache, including missing
+nodes. After expiry, the next observation triggers a fresh lookup. The dashboard
+shows “Resolving...” during lookup. If the request fails or exceeds two seconds,
+uncached public nodes show “Temporarily cannot resolve”. Allmon3 retries on
+the first status poll after one minute. Status updates continue throughout.
 
 * `/etc/allmon3/custom.css` loads last on both pages. The
 [sample file](conf/custom.css) includes the original color variables
