@@ -55,6 +55,34 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.server.pending_commands, 0)
         return json.loads(response.text)
 
+    async def test_restricted_command_targets(self):
+        self.auth.restrictions = {"operator": {1001}}
+        for command in ("rpt cmd 1000 cop 2 xxx", "database deltree allowlist/1000",
+                        "database deltree allowlist", "radio key", "rpt unknown 1001"):
+            self.form.return_value = {"node": "1001", "cmd": command}
+            with patch("asl_allmon.allmon3_server.connect") as connect:
+                await self.call_cmd(403)
+                connect.assert_not_called()
+        for command in ("rpt cmd 1001 ilink 3 2000", "rpt stats 1001",
+                        "database put allowlist/1001 2000 reason"):
+            self.assertTrue(self.server.command_allowed("operator", 1001, command))
+
+    async def test_command_admission_and_release(self):
+        self.server.MAX_PENDING_COMMANDS = 0
+        await self.call_cmd(429)
+        self.server.MAX_PENDING_COMMANDS = 32
+        for counts, key in ((self.server.command_users, "operator"),
+                            (self.server.command_nodes, 1000)):
+            counts[key] = 4
+            with patch("asl_allmon.allmon3_server.connect") as connect:
+                await self.call_cmd(429)
+                connect.assert_not_called()
+            counts.clear()
+        with patch("asl_allmon.allmon3_server.connect", side_effect=OSError):
+            await self.call_cmd(503)
+        self.assertEqual(self.server.command_users, {})
+        self.assertEqual(self.server.command_nodes, {})
+
     async def test_one_message_and_close(self):
         socket = AsyncMock()
         socket.recv.return_value = "T0s="

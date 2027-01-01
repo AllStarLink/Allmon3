@@ -497,6 +497,21 @@ async function checkViewport(browser, mount, width) {
         const base = origin + mount;
         const dashboard = page.locator("#asl-statmon-dashboard-area");
         await page.goto(base);
+        const csp = await page.evaluate(async () => {
+            window.cspProbe = false;
+            const script = document.createElement("script");
+            script.textContent = "window.cspProbe = true";
+            document.head.append(script);
+            const base = document.createElement("base");
+            base.href = "https://outside.example.test/";
+            document.head.append(base);
+            const result = { executed: window.cspProbe, base: document.baseURI };
+            script.remove();
+            base.remove();
+            return result;
+        });
+        assert.equal(csp.executed, false);
+        assert.ok(csp.base.startsWith(base));
         await dashboard.getByText("Transmit - Network Source").waitFor();
         await dashboard.getByText("Hilltop Hub", { exact: true }).waitFor();
         assert.equal(await dashboard.locator("tbody tr:visible").count(), 4);

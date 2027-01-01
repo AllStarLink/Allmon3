@@ -106,7 +106,7 @@ class LoopbackTests(unittest.IsolatedAsyncioTestCase):
             await reader.readuntil(b"\r\n\r\n")
             writer.write(b"Response: Success\r\nMessage: Authentication accepted\r\n\r\n")
             command = await reader.readuntil(b"\r\n\r\n")
-            if b"core show version" in command:
+            if b"rpt lstats 1235" in command:
                 writer.write(b"Response: Success\r\nOutput: test version\r\n\r\n")
             else:
                 writer.write(b"Response: Success\r\nOutput: partial")
@@ -162,11 +162,11 @@ class LoopbackTests(unittest.IsolatedAsyncioTestCase):
                                        **{"pass": "test"}))["SUCCESS"]["authenticated"])
         self.assertTrue((await request("/auth/check"))["SUCCESS"]["authenticated"])
         self.assertIn("ERROR", await request("/cmd", method="POST", status=403,
-                                             node=1234, cmd="core show version"))
+                                             node=1234, cmd="rpt stats 1235"))
         with patch.object(ami_conn, "_COMMAND_TIMEOUT", 0.1), self.assertLogs("asl_allmon", "WARNING"):
-            result = await request("/cmd", method="POST", status=503, node=1235, cmd="core show uptime")
+            result = await request("/cmd", method="POST", status=503, node=1235, cmd="rpt stats 1235")
             self.assertEqual(result["code"], "outcome_unknown")
-        result = await request("/cmd", method="POST", node=1235, cmd="core show version")
+        result = await request("/cmd", method="POST", node=1235, cmd="rpt lstats 1235")
         self.assertIn(b"test version", base64.b64decode(result["SUCCESS"]))
         self.assertEqual(server.pending_commands, 0)
         async with client.get("/auth/logout") as response:
@@ -175,4 +175,4 @@ class LoopbackTests(unittest.IsolatedAsyncioTestCase):
         await request("/auth/logout", method="POST")
         self.assertFalse(auth.session_db)
         self.assertIn("ERROR", await request("/cmd", method="POST", status=401,
-                                             node=1235, cmd="core show version"))
+                                             node=1235, cmd="rpt stats 1235"))

@@ -18,6 +18,9 @@ COMMAND_HEADER = "Authorization"
 COMMAND_LOG = logging.getLogger(__name__ + ".command_socket")
 # The WebSocket library's debug trace includes headers and message contents.
 COMMAND_LOG.setLevel(logging.WARNING)
+MONITOR_ADMISSIONS = web.AppKey("monitor_admissions", dict)
+MAX_MONITORS = 256
+MAX_MONITORS_PER_IP = 32
 MONITOR_LIMIT = 1_000_000
 
 
@@ -110,6 +113,21 @@ async def close_monitors(app):
 
 
 async def monitor_gateway(request):
+    config = request.app[MONITOR_CONFIG]
+    _, _, ip, _ = request_context(request, config)
+    counts = request.app[MONITOR_ADMISSIONS]
+    if sum(counts.values()) >= MAX_MONITORS or counts.get(ip, 0) >= MAX_MONITORS_PER_IP:
+        raise web.HTTPTooManyRequests(headers={"Retry-After": "5"})
+    counts[ip] = counts.get(ip, 0) + 1
+    try:
+        return await _monitor_gateway(request)
+    finally:
+        counts[ip] -= 1
+        if not counts[ip]:
+            del counts[ip]
+
+
+async def _monitor_gateway(request):
     config = request.app[MONITOR_CONFIG]
     _, origin, _, _ = request_context(request, config)
     port = int(request.match_info["port"])

@@ -60,6 +60,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
             app = web.Application()
             app[transport.MONITOR_CONFIG] = config
             app[transport.MONITOR_SOCKETS] = set()
+            app[transport.MONITOR_ADMISSIONS] = {}
             app.router.add_get(r"/ws/{port:[1-9][0-9]{0,4}}", transport.monitor_gateway)
             app.on_shutdown.append(transport.close_monitors)
             runner = web.AppRunner(app)
@@ -83,6 +84,13 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(error.exception.status, code)
 
                     async with client.ws_connect(path, origin=origin, protocols=[protocol]) as browser:
+                        self.assertEqual(app[transport.MONITOR_ADMISSIONS], {"127.0.0.1": 1})
+                        from unittest.mock import patch
+                        for limit in ("MAX_MONITORS", "MAX_MONITORS_PER_IP"):
+                            with patch.object(transport, limit, 1):
+                                with self.assertRaises(WSServerHandshakeError) as rejected:
+                                    await client.ws_connect(path, origin=origin, protocols=[protocol])
+                                self.assertEqual(rejected.exception.status, 429)
                         self.assertEqual(browser.protocol, protocol)
                         self.assertEqual(await browser.receive_str(timeout=2), "snapshot")
             finally:

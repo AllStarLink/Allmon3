@@ -447,3 +447,19 @@ sudo install -m 0644 debian/allmon3.service debian/allmon3-pam.socket \
 sudo systemctl daemon-reload
 sudo systemctl enable --now allmon3-pam.socket allmon3.service
 ```
+
+### Web security limits
+
+Restricted accounts may issue recognized node-targeted rpt commands and
+allowlist/denylist database commands for the selected node. Instance-wide and
+unknown command forms require an unrestricted account.
+
+The monitor gateway admits up to 256 connections globally and 32 per client IP,
+including connections being established. Command requests are limited to 32
+globally, with four active commands per account and per Asterisk node connection.
+Requests beyond these limits receive HTTP 429.
+
+The dashboard CSP permits same-origin scripts and frames, blocks embedded
+objects and base URL changes, and disallows inline scripts. Custom plugin pages
+served under the supplied proxy configuration must use external same-origin
+scripts.

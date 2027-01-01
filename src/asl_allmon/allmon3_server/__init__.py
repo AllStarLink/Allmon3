@@ -25,6 +25,9 @@ log = logging.getLogger(__name__)
 class ServerWS:
     """ Node command WS client """
 
+    MAX_PENDING_COMMANDS = 32
+    MAX_USER_COMMANDS = 4
+    MAX_NODE_COMMANDS = 4
     COMMAND_TIMEOUT = 30
     HTTP_FLUSH_TIMEOUT = 10
     WS_CLOSE_TIMEOUT = 0.5
@@ -38,10 +41,13 @@ class ServerWS:
         self.httpserver = web.Application(middlewares=[self.__flush_response])
         self.httpserver[transport.MONITOR_CONFIG] = configs_web
         self.httpserver[transport.MONITOR_SOCKETS] = set()
+        self.httpserver[transport.MONITOR_ADMISSIONS] = {}
         self.httpserver.on_shutdown.append(transport.close_monitors)
         self.server_security = server_security
         self.auth = AuthHTTP(configs_web, server_security)
         self.pending_commands = 0
+        self.command_users = {}
+        self.command_nodes = {}
 
     @web.middleware
     async def __flush_response(self, request, handler):
@@ -189,7 +195,10 @@ class ServerWS:
     async def __proc_cmd(self, request):
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.COMMAND_TIMEOUT
+        if self.pending_commands >= self.MAX_PENDING_COMMANDS:
+            return error(429, "throttled", "Too many commands")
         self.pending_commands += 1
+        reservation = None
         ctx = None
         node = None
         category = "unknown"
@@ -224,6 +233,15 @@ class ServerWS:
                 config = self.config_nodes.nodes.get(config_node)
                 if config is None:
                     return error(404, "not_found", "Unknown node")
+                if not self.command_allowed(ctx.session.user, node, cmd):
+                    return denied()
+                user = ctx.session.user
+                if (self.command_users.get(user, 0) >= self.MAX_USER_COMMANDS
+                        or self.command_nodes.get(config_node, 0) >= self.MAX_NODE_COMMANDS):
+                    return error(429, "throttled", "Too many commands")
+                self.command_users[user] = self.command_users.get(user, 0) + 1
+                self.command_nodes[config_node] = self.command_nodes.get(config_node, 0) + 1
+                reservation = user, config_node
                 ctx.session.last_activity = loop.time()
                 websocket = await connect(
                     f"ws://127.0.0.1:{config.cmdport}",
@@ -238,6 +256,8 @@ class ServerWS:
                     if rejection is not None:
                         return rejection
                     if not self.server_security.allowed(ctx.session.user, node):
+                        return denied()
+                    if not self.command_allowed(ctx.session.user, node, cmd):
                         return denied()
                     dispatched = True
                     await websocket.send(cmd)
@@ -285,10 +305,30 @@ class ServerWS:
             return error(503, outcome, "Command request failed")
         finally:
             self.pending_commands -= 1
+            if reservation:
+                for counts, key in zip((self.command_users, self.command_nodes), reservation):
+                    counts[key] -= 1
+                    if not counts[key]:
+                        del counts[key]
             auth = getattr(ctx, "session", None)
             if auth:
                 log.info("action=command provider=%s principal=%s node=%s category=%s outcome=%s",
                          auth.provider, auth.user, node, category, outcome)
+
+    def command_allowed(self, user, node, command):
+        # Restricted accounts may only use commands with a known target grammar.
+        if user not in self.server_security.restrictions:
+            return True
+        parts = command.split()
+        if len(parts) >= 3 and parts[0] == "rpt" and parts[1] in {
+            "cmd", "stats", "lstats", "status", "nodes", "fun"
+        }:
+            return parts[2] == str(node)
+        if len(parts) >= 3 and parts[0] == "database" and parts[1] in {
+            "put", "show", "del", "deltree"
+        }:
+            return parts[2] in {f"allowlist/{node}", f"denylist/{node}"}
+        return False
 
     @staticmethod
     async def __close_command_socket(websocket, close_budget):
