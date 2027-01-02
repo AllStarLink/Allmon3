@@ -105,7 +105,7 @@ voters=48496
 vpollinterval=1
 ```
 
-After changing `allmon3.ini` the service `allmon3` must be restarted - `systemctl restart allmon3`.
+After changing `allmon3.ini`, apply the configuration with `sudo systemctl reload allmon3`.
 
 ### Voter monitoring and upgrades
 
@@ -348,6 +348,9 @@ server {
 ```
 
 ## Per-node plugins
+
+See the [plugin development and installation guide](PLUGINS.md) for complete
+examples using GET query parameters and the JavaScript SDK.
 
 Serve plugin pages as administrator-controlled static files on the Allmon3
 origin. The package ships an opt-in read-only node information example and a
